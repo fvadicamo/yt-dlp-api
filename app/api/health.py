@@ -71,7 +71,7 @@ async def _check_ffmpeg() -> ComponentHealth:
 
 async def _check_nodejs() -> ComponentHealth:
     """Check Node.js availability and version."""
-    result = await check_nodejs(min_version=20)
+    result = await check_nodejs()
     if result.available:
         return ComponentHealth(status="healthy", version=result.version)
     return ComponentHealth(

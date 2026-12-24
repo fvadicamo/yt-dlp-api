@@ -33,7 +33,7 @@ data platforms, AI/RAG ingestion) instead of a CLI bound to a shell.
 - Public OSS repository (MIT): no references to any private deployment
   or infrastructure may enter the repo, in any form
 - Python 3.11+ / FastAPI / yt-dlp invoked as subprocess (no yt-dlp Python API
-  coupling); ffmpeg and Node.js 20+ required at runtime
+  coupling); ffmpeg and Node.js 22+ required at runtime
 - API key authentication and rate limiting are mandatory on all API endpoints
 - Coverage gate at 90%; conventional commits; feature branches with PRs
 
@@ -68,7 +68,7 @@ images with a weekly yt-dlp refresh.
 ## Technical Stack
 
 - Python 3.11, FastAPI, uvicorn, pydantic v2, structlog, prometheus-client
-- yt-dlp subprocess + ffmpeg + Node.js 20 (JS challenge resolution)
+- yt-dlp subprocess + ffmpeg + Node.js 22+ (JS challenge resolution)
 - pytest / pytest-asyncio, coverage >= 90%, pre-commit (black, isort, flake8,
   mypy, bandit, gitleaks)
 - Docker multi-stage (python:3.11-slim), docker compose, GHCR publishing

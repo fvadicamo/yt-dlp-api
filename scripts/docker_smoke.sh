@@ -89,13 +89,32 @@ check "transcript (mocked)" 200 \
 # extra (requirements-ytdlp.txt). Test mode never calls the real yt-dlp, so
 # an image without the scripts would pass everything above and then fail
 # every real YouTube call on signature solving.
-ejs_version=$($DOCKER exec "$NAME" python -c \
-    'import importlib.metadata as m; print(m.version("yt-dlp-ejs"))' 2>/dev/null || true)
-if [ -z "$ejs_version" ]; then
-    echo "FAIL: yt-dlp-ejs is not installed in the image"
+if ! ejs_version=$($DOCKER exec "$NAME" python -c \
+    'import importlib.metadata as m; print(m.version("yt-dlp-ejs"))'); then
+    echo "FAIL: could not read a yt-dlp-ejs version in the image (error above)"
     exit 1
 fi
 echo "OK: yt-dlp-ejs installed (${ejs_version})"
+
+# The scripts only run on a JavaScript runtime yt-dlp accepts. It refuses a
+# Node.js below its own minimum and then solves no challenge, while every
+# check above stays green. Ask yt-dlp itself, with the runtime the app
+# configures at startup: its verbose header names the runtime it found.
+js_line=$($DOCKER exec "$NAME" sh -c \
+    'yt-dlp --ignore-config --js-runtimes node -v 2>&1 | grep "JS runtimes:"' || true)
+case "$js_line" in
+    *"JS runtimes: node-"*"(unsupported)"*)
+        echo "FAIL: yt-dlp does not support the Node.js in the image: ${js_line}"
+        exit 1
+        ;;
+    *"JS runtimes: node-"*)
+        echo "OK: yt-dlp accepts the JS runtime (${js_line#*JS runtimes: })"
+        ;;
+    *)
+        echo "FAIL: could not read the JS runtime yt-dlp found (got: '${js_line}')"
+        exit 1
+        ;;
+esac
 
 # Orphan reaping (#129): a process whose parent dies is reparented to PID 1.
 # This is what happens to curl when Docker kills a timed-out health check
