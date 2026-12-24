@@ -54,11 +54,13 @@ class MockYtdlpExecutor:
         # Parse command to determine operation.
         # Transcript commands must be checked before downloads: their
         # "--output" flag would otherwise match the download detection.
+        # They are told apart by --skip-download: a download with subtitles
+        # carries --write-subs too, and is still a download.
         if "--dump-json" in cmd or "-j" in cmd:
             return await self._mock_get_info(cmd)
         elif "-F" in cmd or "--list-formats" in cmd:
             return await self._mock_list_formats(cmd)
-        elif "--write-subs" in cmd or "--write-auto-subs" in cmd:
+        elif "--skip-download" in cmd and ("--write-subs" in cmd or "--write-auto-subs" in cmd):
             return await self._mock_transcript(cmd)
         elif self._is_download_command(cmd):
             return await self._mock_download(cmd)
@@ -191,9 +193,10 @@ class MockYtdlpExecutor:
 
         Creates a small mock file to simulate download. Like yt-dlp, the
         file lands in the --paths directory of the command, and in the
-        working directory when the command has none: the destination comes
+        working directory when the command has none: the directory comes
         from the command under test, so a caller that forgets --paths is
-        visible in test mode too (#127).
+        visible in test mode too (#127). The file name is fixed: the -o
+        template of the command is not applied.
         """
         url = self._extract_url(cmd)
         video_id = self._extract_video_id(url)
