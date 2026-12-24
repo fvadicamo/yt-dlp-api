@@ -85,6 +85,18 @@ check "transcript (mocked)" 200 \
     -H "X-API-Key: ${API_KEY}" \
     "http://127.0.0.1:${PORT}/api/v1/transcript?url=${DEMO_URL}&fmt=text"
 
+# yt-dlp-ejs has no pin of its own: it arrives through yt-dlp's `default`
+# extra (requirements-ytdlp.txt). Test mode never calls the real yt-dlp, so
+# an image without the scripts would pass everything above and then fail
+# every real YouTube call on signature solving.
+ejs_version=$($DOCKER exec "$NAME" python -c \
+    'import importlib.metadata as m; print(m.version("yt-dlp-ejs"))' 2>/dev/null || true)
+if [ -z "$ejs_version" ]; then
+    echo "FAIL: yt-dlp-ejs is not installed in the image"
+    exit 1
+fi
+echo "OK: yt-dlp-ejs installed (${ejs_version})"
+
 # Orphan reaping (#129): a process whose parent dies is reparented to PID 1.
 # This is what happens to curl when Docker kills a timed-out health check
 # shell. Without an init that reaps, it stays a zombie forever.

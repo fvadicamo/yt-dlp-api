@@ -7,8 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- yt-dlp is pinned at 2026.12.12 (from 2026.7.4), which brings `yt-dlp-ejs`
+  0.9.0 through its `default` extra, and `curl_cffi` at 0.17.0 (from 0.15.0),
+  the version yt-dlp's own `pin-curl-cffi` extra names for that release.
+  Release images had been shipping a five-month-old yt-dlp
+
 ### Fixed
 
+- The weekly image build had been failing since 2026-12-07, so the rolling
+  `weekly` tag stopped receiving new yt-dlp releases. `yt-dlp-ejs` was pinned
+  twice: by yt-dlp itself, whose `default` extra requires the exact version
+  each release was built against, and by a line of our own. The weekly
+  refresh rewrites only the yt-dlp line, so the first yt-dlp release that
+  moved to a newer `yt-dlp-ejs` made the two disagree and pip refused to
+  install. Our line is gone: the scripts now follow the yt-dlp pin by
+  construction, in release builds and in the weekly refresh alike, and the
+  container smoke test fails if an image ships without them
 - Downloads ignored `APP_STORAGE_OUTPUT_DIR`: the yt-dlp command never
   received the configured directory, so every file was written to the process
   working directory (`/app` in the image) and the job reported that path. A
