@@ -48,7 +48,7 @@ is unchanged. Deployments that run outside the image need Node.js 22 or newer.
   directory by itself, whatever the command said. It now writes into the
   directory the command names, and into the working directory when the
   command names none, like the real binary
-- The image shipped Node.js 20, which yt-dlp no longer accepts as a
+- The image shipped Node.js 20, which yt-dlp does not accept as a
   JavaScript runtime (it requires 22 or newer, at least since 2026.7.4). yt-dlp
   then reported the runtime as unsupported and solved no YouTube challenge:
   anonymous sessions fell back to a client that still works with fewer
@@ -56,7 +56,11 @@ is unchanged. Deployments that run outside the image need Node.js 22 or newer.
   audio or video formats at all. Nothing said so: the startup check and
   `/health` accepted Node.js 20 and reported healthy. The image now ships
   Node.js 24, the application requires 22, and the container smoke test asks
-  yt-dlp itself whether it accepts the runtime
+  yt-dlp itself whether it accepts the runtime. Outside the image, an
+  installation on Node.js 20 or 21 now fails the startup check and does not
+  start unless `APP_SECURITY_ALLOW_DEGRADED_START=true`
+- In test mode, a download with `include_subtitles` failed: the mock took any
+  command with `--write-subs` for a transcript request
 
 ### Security
 
