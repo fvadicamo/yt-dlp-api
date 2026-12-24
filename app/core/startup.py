@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import structlog
 
-from app.core.checks import check_ffmpeg, check_nodejs, check_ytdlp
+from app.core.checks import MIN_NODEJS_VERSION, check_ffmpeg, check_nodejs, check_ytdlp
 from app.core.config import Config
 
 logger = structlog.get_logger(__name__)
@@ -87,7 +87,7 @@ class StartupValidator:
     """
 
     # Minimum Node.js version required for JavaScript challenge resolution
-    MIN_NODEJS_VERSION = 20
+    MIN_NODEJS_VERSION = MIN_NODEJS_VERSION
 
     # Components that must be available even in degraded mode
     # In test mode, ytdlp is not critical as we use mock executor

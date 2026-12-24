@@ -227,6 +227,42 @@ class TestCheckNodejs:
             assert result.error is None
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "version,available",
+        [(b"v20.20.2", False), (b"v21.7.3", False), (b"v22.0.0", True), (b"v24.24.0", True)],
+    )
+    async def test_default_minimum_is_the_one_ytdlp_accepts(
+        self, version: bytes, available: bool
+    ) -> None:
+        """Without an explicit minimum, a Node.js that yt-dlp refuses is refused."""
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_proc = AsyncMock()
+            mock_proc.returncode = 0
+            mock_proc.communicate = AsyncMock(return_value=(version, b""))
+            mock_subprocess.return_value = mock_proc
+
+            result = await check_nodejs()
+
+            assert result.available is available
+            assert StartupValidator.MIN_NODEJS_VERSION == 22
+
+    @pytest.mark.asyncio
+    async def test_health_reports_a_node_ytdlp_refuses_as_unhealthy(self) -> None:
+        """/health must not call healthy a Node.js that yt-dlp will not use."""
+        from app.api.health import _check_nodejs
+
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_proc = AsyncMock()
+            mock_proc.returncode = 0
+            mock_proc.communicate = AsyncMock(return_value=(b"v20.20.2", b""))
+            mock_subprocess.return_value = mock_proc
+
+            result = await _check_nodejs()
+
+            assert result.status == "unhealthy"
+            assert result.version == "v20.20.2"
+
+    @pytest.mark.asyncio
     async def test_nodejs_version_too_old(self) -> None:
         """Test Node.js check with version < 20."""
         with patch("asyncio.create_subprocess_exec") as mock_subprocess:

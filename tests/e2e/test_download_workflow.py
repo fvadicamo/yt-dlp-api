@@ -175,6 +175,38 @@ class TestDownloadWorkflow:
         assert file_path.parent == Path(temp_downloads_dir)
         assert file_path.is_file()
 
+    def test_download_with_subtitles_is_a_download(
+        self,
+        e2e_client: TestClient,
+        auth_headers: dict,
+        demo_video_url: str,
+        temp_downloads_dir: str,
+    ) -> None:
+        """A download that also asks for subtitles completes as a download.
+
+        The mock used to take any command with --write-subs for a transcript
+        request: the job failed with no file path, and a transcript file was
+        left in the output directory.
+        """
+        response = e2e_client.post(
+            "/api/v1/download",
+            json={"url": demo_video_url, "include_subtitles": True, "subtitle_lang": "en"},
+            headers=auth_headers,
+        )
+        assert response.status_code == 202
+        job_id = response.json()["job_id"]
+
+        job_data: dict = {}
+        for _ in range(20):
+            job_data = e2e_client.get(f"/api/v1/jobs/{job_id}", headers=auth_headers).json()
+            if job_data["status"] in ("completed", "failed"):
+                break
+            time.sleep(0.2)
+
+        assert job_data["status"] == "completed", job_data.get("error_message")
+        assert Path(job_data["file_path"]).parent == Path(temp_downloads_dir)
+        assert not list(Path(temp_downloads_dir).glob("transcript*.vtt"))
+
     def test_audio_extraction_workflow(
         self, e2e_client: TestClient, auth_headers: dict, short_video_url: str
     ) -> None:

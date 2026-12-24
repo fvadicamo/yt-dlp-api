@@ -5,7 +5,7 @@ Thank you for your interest in contributing!
 ## Prerequisites
 
 - Python 3.11 or higher
-- ffmpeg and Node.js 20+ if you want to exercise real downloads locally
+- ffmpeg and Node.js 22+ if you want to exercise real downloads locally
   (the test suite mocks yt-dlp and needs neither)
 
 ### Virtual environment (required)
