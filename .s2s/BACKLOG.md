@@ -38,16 +38,16 @@ with and without `-c pyproject.toml`). All four were measured on 2026-08-05:
 identical results on both sides, so no active defect, only the same shape that
 produced DEBT-003.
 
-**Added 2026-12-24**: the same drift now covers two more hook pins. The v0.2.6
-dependency batch moved `requirements-dev.txt` to black 26.10.1 and
-flake8-simplify 0.30.0, while `.pre-commit-config.yaml` still runs black
-26.5.1 and flake8-simplify 0.22.0 (dependabot does not read that file).
-Measured on the v0.2.6 tree: both black versions leave all 79 files unchanged
-and both flake8 plugin versions report nothing, so no active defect.
+**Added 2026-12-24**: dependabot does not read `.pre-commit-config.yaml`, so
+every bump of a dev tool leaves its hook pin behind. The v0.2.6 batch moved
+the black and flake8-simplify hooks together with their requirements; the
+others were already apart and still are: flake8-bugbear 24.1.17 against
+25.11.29, bandit 1.9.2 against 1.9.4, and in the mypy hook structlog 25.5.0
+against 26.1.0, fastapi 0.125.0 against 0.141.1 and both `types-*` stubs.
 
 **Acceptance Criteria**:
-- [ ] Hook pins for black and the flake8 plugins reconciled with
-      `requirements-dev.txt`, or the reason they differ written down
+- [ ] Remaining hook pins reconciled with the requirement files, or the
+      reason they differ written down
 - [ ] Decide whether the pre-commit mypy hook covers `tests/` or is documented
       as deliberately narrower than the gate
 - [ ] Hook's mypy version reconciled with `requirements-dev.txt`
@@ -106,6 +106,46 @@ extra (0.17.0 for 2026.12.12), which is where the v0.2.6 pin came from.
 - [ ] Whatever is chosen is shown to fail when it should: a pin outside the
       range must still stop a release build
 
+### DEBT-010: the cleanup never looks inside subdirectories of the output directory
+
+**Status**: planned | **Created**: 2026-12-24
+
+**Context**: Found reviewing BUG-007. `StorageManager.cleanup_old_files`
+iterates the output directory with `iterdir()` and skips directories. The API
+accepts an `output_template` with a subdirectory (`custom/%(id)s.%(ext)s`), and
+since BUG-007 those files do land under the output directory, in
+`<output_dir>/custom/`. Measured: with a 30-day-old `top.mp4` and
+`sub/v.mp4`, one file is deleted and `sub/v.mp4` stays. A deployment whose
+clients use such templates fills its volume while the cleanup reports success.
+
+Before BUG-007 the same files were outside the directory altogether, so this
+is not a regression, but it is now the only way a download escapes the
+cleanup. The original design (`design.md`) walked the tree recursively.
+
+**Acceptance Criteria**:
+- [ ] Cleanup reaches files in subdirectories, and removes directories it
+      leaves empty
+- [ ] `test_storage.py::test_cleanup_skips_directories` revisited: it pins the
+      current behaviour with an empty subdirectory
+- [ ] Active-file protection still holds for a file in a subdirectory
+
+### DEBT-011: the mock executor ignores the output template
+
+**Status**: planned | **Created**: 2026-12-24
+
+**Context**: BUG-007 made the mock take the download directory from the
+command. The file name is still fixed (`<title>-<id>.<ext>`): the `-o`
+template of the command is read and only logged, so in test mode
+`custom/%(id)s.%(ext)s` lands at the top level while the real binary creates
+`custom/`. If the provider or the worker stopped forwarding `output_template`,
+test mode would not show it, which is the masking that hid BUG-007. Today the
+`-o` argument is covered only by a unit test on the argv.
+
+**Acceptance Criteria**:
+- [ ] The mock applies the `-o` template for the fields it knows (`title`,
+      `id`, `ext`), including a subdirectory
+- [ ] An e2e test fails when `output_template` does not reach the command
+
 ### DEBT-008: the unicode traversal test does not test unicode
 
 **Status**: planned | **Created**: 2026-08-06
@@ -133,8 +173,9 @@ never normalizes; `sanitize_filename` is the method that does NFKC.
 
 **Why that asymmetry matters here**: those are two different code paths, and the
 one an API client reaches is the raw one. `output_template` goes
-`download.py:125` (the only validation) → job params → `youtube.py:532`, which
-appends it to the yt-dlp argv as `-o` unchanged. `build_output_path` /
+`download.py:125` (the only validation) → job params →
+`YouTubeProvider.download`, which appends it to the yt-dlp argv as `-o`
+unchanged. `build_output_path` /
 `process_template`, which do sanitize, are not on that path.
 
 **What is NOT established, and must be measured before any fix**: that this is
@@ -231,25 +272,34 @@ transcript endpoint can fall back to a config-declared external service.
 **Status**: in_progress | **Created**: 2026-12-24
 
 **Context**: Nine dependabot PRs were open, the oldest since 2026-08-10, with
-both queues full (pip 5/5, github-actions 3/3). None had been refreshed in
-four months: #119 still proposed fastapi 0.141.1 while PyPI was at 0.168.4.
-The yt-dlp pin had not moved since 2026.7.4 for the same reason, plus BUG-008.
+both queues full (pip 5/5, github-actions 3/3). Eight of them had not been
+refreshed since that day: #119 still proposed fastapi 0.141.1 while PyPI was
+at 0.168.4. The ninth, #128 (black), is a security update of 2026-10-30. The
+yt-dlp pin had not moved since 2026.7.4 for the same reason and, from yt-dlp
+2026.12.6 on, also because of BUG-008.
+
+The release also carries BUG-007, BUG-008 and BUG-009.
 
 Eight were green and are absorbed as one branch made of merge commits of the
 dependabot branches themselves, tested once as a set (fresh environment:
-lint, `make type-check`, bandit, 911 tests). The ninth, #121, is superseded by
-the yt-dlp pin bump of BUG-008.
+lint, `make type-check`, bandit, 911 tests). The one left out, #121, is
+superseded by the yt-dlp pin bump of BUG-008.
 
 Expect a new round of dependabot PRs on the first Monday after the queue
-empties: everything absorbed here is the August proposal, not today's latest.
+empties: apart from black, everything absorbed here is the August proposal,
+not today's latest.
 
 **Acceptance Criteria**:
 - [x] Eight green bumps merged as a set, the ninth superseded with the reason
 - [x] Release candidate image built from the release branch and exercised
       against real YouTube: `/health`, `/info`, `/formats`, `/transcript`, and a
       real audio download landing in the mounted output directory
-- [ ] `docker-publish.yml` dispatched once before tagging: #117 and #124 bump
-      actions that only that workflow uses, and it does not run on PRs
+- [ ] The same pass with logged-in cookies. Every real call so far used an
+      anonymous cookie file, and yt-dlp picks other clients for a logged-in
+      session (see BUG-009)
+- [ ] `docker-publish.yml` dispatched once before tagging. It does not run
+      on PRs, and #117 bumps an action (`build-push-action`) that only that
+      workflow uses, so no green check has exercised it
 - [ ] Tag `v0.2.6` published, `X.Y.Z` / `X.Y` / `latest` images on GHCR
 - [ ] `weekly` rebuilt from `main` after the tag
 - [ ] #127 answered and closed
@@ -282,12 +332,62 @@ mounted there):
   file is in the mounted directory; a custom `output_template` with a
   subdirectory lands under it as well
 
+Two limits this does not remove, both older than the fix: the cleanup looks
+only at the top level of the directory (DEBT-010), and the mock still ignores
+the `-o` template (DEBT-011).
+
 **Acceptance Criteria**:
 - [x] The configured directory reaches yt-dlp (`--paths`)
 - [x] The mock executor writes where the command points, so test mode can no
       longer hide a missing destination
 - [x] A unit test on the argv and an e2e test on the file location, both shown
       to fail with the two argv lines removed (`2 failed, 15 passed`)
+
+### BUG-009: the image ships a Node.js that yt-dlp refuses
+
+**Status**: completed | **Created**: 2026-12-24 | **Completed**: 2026-12-24
+
+**Context**: Found by the independent review of BUG-008, whose new smoke
+check protected the presence of `yt-dlp-ejs` on an image where the scripts
+could not run. yt-dlp accepts Node.js as a JavaScript runtime from version 22
+(`NodeJsRuntime.MIN_SUPPORTED_VERSION`, the same value in every wheel checked
+from 2026.7.4 to 2026.12.12). The image installed Node.js 20 from NodeSource,
+which also left upstream support on 2026-04-30. The reporter of #127 had
+already replaced it with Node.js 22 in their own image.
+
+**Measured inside the images**, `yt-dlp -v` with the config the app writes:
+
+- published `weekly` and the first release candidate: `JS runtimes:
+  node-20.20.2 (unsupported)`, `node (unavailable)`, `WARNING: No supported
+  JavaScript runtime could be found`; `/health` reported `nodejs: healthy`
+- candidate with Node.js 24: `JS runtimes: node-24.24.0`, `[jsc:node] Solving
+  JS challenges using node`; `/formats` on the same video goes from 24 to 25
+  entries, the combined audio+video format being the one that was missing
+
+**What it costs depends on the cookies, and the worse half is not measured
+here.** With an anonymous cookie file yt-dlp falls back to a client that needs
+no challenge, which is why every real-YouTube pass of this project stayed
+green. With logged-in cookies it selects clients that do need the runtime: the
+reviewers forced those clients by hand and got no audio or video formats on
+Node.js 20 against 27 on Node.js 24. A real logged-in cookie file was not
+available, so that path is established by reading yt-dlp's client selection
+and by forcing the clients, not by an end-to-end run.
+
+Node.js 24 and not 22: both are accepted, 22 leaves LTS in April 2027 and 24
+in April 2028 (nodejs/Release `schedule.json`).
+
+**Acceptance Criteria**:
+- [x] Image on Node.js 24; application minimum 22, from one constant
+      (`app/core/checks.py`) instead of three literals
+- [x] `/health` and the startup check refuse Node.js 20: tests fail with the
+      old minimum put back (`5 failed` on the constant, `1 failed` on the
+      health call)
+- [x] Smoke test asks yt-dlp which runtime it found: passes on the Node.js 24
+      image, fails on the published one with `node-20.20.2 (unsupported)`
+
+The minimum in the app is still a copy of a number yt-dlp owns. The smoke test
+is what notices when yt-dlp raises it: a red weekly build with that message
+means "raise the Node major", see the project notes.
 
 ### BUG-008: weekly image build failing since 2026-12-07
 

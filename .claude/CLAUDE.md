@@ -247,7 +247,7 @@ git push origin --delete feature/<task-name>
 ## 📊 Project Status
 
 **Coverage**: 94% (gate: 90%, enforced in CI and pre-push) ✅
-**Tests Passing**: 913 tests ✅
+**Tests Passing**: 919 tests ✅
 **Latest Release**: v0.2.6 (2026-12-24)
 
 ### MVP Status: COMPLETE ✅
@@ -380,9 +380,11 @@ deliberate break as the sites themselves.
 
 ### Maintenance pass 2026-12-24 (release v0.2.6)
 
-Two bugs, neither visible to the suite: downloads ignored
-`APP_STORAGE_OUTPUT_DIR` (#127, BUG-007) and the weekly image build had been
-failing for three Mondays (BUG-008). Details in the backlog.
+Three bugs, none visible to the suite: downloads ignored
+`APP_STORAGE_OUTPUT_DIR` (#127, BUG-007), the weekly image build had been
+failing for three Mondays (BUG-008), and the image shipped a Node.js that
+yt-dlp refuses (BUG-009, found by the independent review of the first two).
+Details in the backlog.
 
 - **The mock executor must take its inputs from the command, never from its
   own configuration.** It used to write downloads into a directory handed to
@@ -394,6 +396,16 @@ failing for three Mondays (BUG-008). Details in the backlog.
   disagree with it, and the weekly refresh rewrites the yt-dlp line alone.
   `curl_cffi` is the remaining case (a range upstream, so our pin is real):
   take its version from yt-dlp's `pin-curl-cffi` extra, see DEBT-009.
+- **The Node.js in the image must be one yt-dlp accepts, and only yt-dlp
+  knows which.** Its minimum moves with its releases, and below it yt-dlp
+  solves no challenge while `/health` stays green. The smoke test asks yt-dlp
+  (`yt-dlp --ignore-config --js-runtimes node -v`, line `JS runtimes:`): when
+  that check goes red, raise the Node major in the `Dockerfile` and
+  `MIN_NODEJS_VERSION` in `app/core/checks.py`, do not relax the check.
+- **A real-YouTube pass with anonymous cookies does not cover logged-in
+  cookies.** yt-dlp picks different clients for the two, and the anonymous
+  ones survive a missing JS runtime. Read `yt-dlp -v` inside the image for
+  `unsupported` and `No supported JavaScript runtime` as well.
 - **Look at the scheduled runs, not only at the PR checks**:
   `gh run list --workflow docker-publish.yml --limit 5`. A failed weekly
   publish notifies nobody (TECH-009) and a deployment following `weekly` keeps
