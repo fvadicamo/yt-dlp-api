@@ -11,6 +11,9 @@ yt-dlp[default,curl-cffi]==2026.7.4
 # pip checking it against yt-dlp's tested compatibility range (a conflict
 # fails the build loudly instead of drifting silently)
 curl_cffi==0.15.0
-# EJS challenge-solver scripts: required since YouTube signature/n-challenge
-# enforcement; the pip install of yt-dlp does not bundle them (BUG-004)
-yt-dlp-ejs==0.8.0
+# The EJS challenge-solver scripts (yt-dlp-ejs, required since YouTube
+# signature/n-challenge enforcement, BUG-004) have no line of their own on
+# purpose. The `default` extra above requires the exact version each yt-dlp
+# release was built against (`yt-dlp-ejs==X`), so the scripts move with the
+# yt-dlp pin, here and in the weekly refresh. A second pin could only
+# disagree with that one. The container smoke test fails if they are missing.

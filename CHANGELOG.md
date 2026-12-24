@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The weekly image build had been failing since 2026-12-07, so the rolling
+  `weekly` tag stopped receiving new yt-dlp releases. `yt-dlp-ejs` was pinned
+  twice: by yt-dlp itself, whose `default` extra requires the exact version
+  each release was built against, and by a line of our own. The weekly
+  refresh rewrites only the yt-dlp line, so the first yt-dlp release that
+  moved to a newer `yt-dlp-ejs` made the two disagree and pip refused to
+  install. Our line is gone: the scripts now follow the yt-dlp pin by
+  construction, in release builds and in the weekly refresh alike, and the
+  container smoke test fails if an image ships without them
+
 ## [0.2.5] - 2026-11-27
 
 Container fix release. Long-running containers no longer accumulate zombie
