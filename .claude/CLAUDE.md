@@ -6,8 +6,9 @@
 boxes in the backlog are ticked. Otherwise the backlog holds two demand-gated
 items (TECH-007 adoption, FEAT-004 external STT contract) plus TECH-009 (a
 failed weekly publish tells nobody), DEBT-004 (gates outside CI), DEBT-007
-(TestClient on httpx2), DEBT-008 (unicode traversal coverage) and DEBT-009
-(curl_cffi pin against the weekly refresh)
+(TestClient on httpx2), DEBT-008 (unicode traversal coverage), DEBT-009
+(curl_cffi pin against the weekly refresh), DEBT-010 (cleanup skips
+subdirectories and dot-files) and DEBT-011 (mock ignores the output template)
 **Repo**: https://github.com/fvadicamo/yt-dlp-api
 **Latest Release**: v0.2.6 - Output directory and weekly build fix
 
@@ -247,7 +248,7 @@ git push origin --delete feature/<task-name>
 ## 📊 Project Status
 
 **Coverage**: 94% (gate: 90%, enforced in CI and pre-push) ✅
-**Tests Passing**: 919 tests ✅
+**Tests Passing**: 920 tests ✅
 **Latest Release**: v0.2.6 (2026-12-24)
 
 ### MVP Status: COMPLETE ✅

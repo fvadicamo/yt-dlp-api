@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Fix release. Downloads now land in the configured output directory (#127), the
 image ships a Node.js that yt-dlp accepts, so YouTube's JavaScript challenges
-are solved again, and the weekly image build works after three failed Mondays,
+are solved, and the weekly image build works after three failed Mondays,
 so the rolling `weekly` tag follows yt-dlp releases as before. The API surface
 is unchanged. Deployments that run outside the image need Node.js 22 or newer.
 

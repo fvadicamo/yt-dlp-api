@@ -106,21 +106,26 @@ extra (0.17.0 for 2026.12.12), which is where the v0.2.6 pin came from.
 - [ ] Whatever is chosen is shown to fail when it should: a pin outside the
       range must still stop a release build
 
-### DEBT-010: the cleanup never looks inside subdirectories of the output directory
+### DEBT-010: the cleanup skips subdirectories and dot-files of the output directory
 
 **Status**: planned | **Created**: 2026-12-24
 
 **Context**: Found reviewing BUG-007. `StorageManager.cleanup_old_files`
-iterates the output directory with `iterdir()` and skips directories. The API
+iterates the output directory with `iterdir()` and skips directories and every
+name that starts with a dot. The API
 accepts an `output_template` with a subdirectory (`custom/%(id)s.%(ext)s`), and
 since BUG-007 those files do land under the output directory, in
 `<output_dir>/custom/`. Measured: with a 30-day-old `top.mp4` and
-`sub/v.mp4`, one file is deleted and `sub/v.mp4` stays. A deployment whose
-clients use such templates fills its volume while the cleanup reports success.
+`sub/v.mp4`, one file is deleted and `sub/v.mp4` stays. The same goes for a
+template whose file name starts with a dot (`.x-%(id)s.%(ext)s` passes
+validation, and with a 30-day-old `.x-v.mp4` next to the two above still one
+file is deleted). A deployment whose clients use such templates fills its
+volume while the cleanup reports success.
 
 Before BUG-007 the same files were outside the directory altogether, so this
-is not a regression, but it is now the only way a download escapes the
-cleanup. The original design (`design.md`) walked the tree recursively.
+is not a regression, but these are now the ways a download inside the
+directory escapes the cleanup. The original design (`design.md`) walked the
+tree recursively.
 
 **Acceptance Criteria**:
 - [ ] Cleanup reaches files in subdirectories, and removes directories it
@@ -128,6 +133,8 @@ cleanup. The original design (`design.md`) walked the tree recursively.
 - [ ] `test_storage.py::test_cleanup_skips_directories` revisited: it pins the
       current behaviour with an empty subdirectory
 - [ ] Active-file protection still holds for a file in a subdirectory
+- [ ] A downloaded file whose name starts with a dot is cleaned as well, or
+      such templates are refused
 
 ### DEBT-011: the mock executor ignores the output template
 
@@ -338,8 +345,9 @@ the `-o` template (DEBT-011).
 
 **Acceptance Criteria**:
 - [x] The configured directory reaches yt-dlp (`--paths`)
-- [x] The mock executor writes where the command points, so test mode can no
-      longer hide a missing destination
+- [x] The mock executor writes into the directory the command names, so test
+      mode can no longer hide a missing destination directory (the template
+      is still not applied: DEBT-011)
 - [x] A unit test on the argv and an e2e test on the file location, both shown
       to fail with the two argv lines removed (`2 failed, 15 passed`)
 
@@ -380,8 +388,8 @@ in April 2028 (nodejs/Release `schedule.json`).
 - [x] Image on Node.js 24; application minimum 22, from one constant
       (`app/core/checks.py`) instead of three literals
 - [x] `/health` and the startup check refuse Node.js 20: tests fail with the
-      old minimum put back (`5 failed` on the constant, `1 failed` on the
-      health call)
+      old minimum put back (`6 failed` on the constant, `1 failed` on the
+      health call, `1 failed` on the startup call)
 - [x] Smoke test asks yt-dlp which runtime it found: passes on the Node.js 24
       image, fails on the published one with `node-20.20.2 (unsupported)`
 
