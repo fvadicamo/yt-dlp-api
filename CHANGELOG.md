@@ -7,8 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-24
+
+Fix release. Downloads now land in the configured output directory (#127), and
+the weekly image build works again after three failed Mondays, so the rolling
+`weekly` tag follows yt-dlp releases as before. The API surface is unchanged.
+
 ### Changed
 
+- Runtime dependencies: fastapi 0.141.1 (from 0.139.2), uvicorn 0.52.1 (from
+  0.51.0)
+- Dev toolchain: flake8-simplify 0.30.0, pre-commit 4.6.1
+- CI actions: checkout v7, setup-python v7, build-push-action v7
 - yt-dlp is pinned at 2026.12.12 (from 2026.7.4), which brings `yt-dlp-ejs`
   0.9.0 through its `default` extra, and `curl_cffi` at 0.17.0 (from 0.15.0),
   the version yt-dlp's own `pin-curl-cffi` extra names for that release.
@@ -35,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test mode hid the bug above: the mock executor wrote into the configured
   directory by itself, whatever the command said. It now writes where the
   command points, like the real binary
+
+### Security
+
+- black 26.10.1 (from 26.5.1), closing the advisory on its GitHub Action
+  installing an unvalidated `required-version` from `pyproject.toml`. Dev
+  dependency only: black is not in the image
 
 ## [0.2.5] - 2026-11-27
 
@@ -450,7 +466,8 @@ Initial MVP release of yt-dlp REST API.
 - Trivy security scan passed (0 critical vulnerabilities)
 - Fixed CVE-2024-47874 (DoS vulnerability in starlette) by upgrading FastAPI to 0.115.6
 
-[Unreleased]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.2...v0.2.3

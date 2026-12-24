@@ -1,6 +1,6 @@
 # yt-dlp-api Backlog
 
-**Updated**: 2026-08-05
+**Updated**: 2026-12-24
 **Format**: Single markdown file for tracking work items
 
 ---
@@ -38,12 +38,73 @@ with and without `-c pyproject.toml`). All four were measured on 2026-08-05:
 identical results on both sides, so no active defect, only the same shape that
 produced DEBT-003.
 
+**Added 2026-12-24**: the same drift now covers two more hook pins. The v0.2.6
+dependency batch moved `requirements-dev.txt` to black 26.10.1 and
+flake8-simplify 0.30.0, while `.pre-commit-config.yaml` still runs black
+26.5.1 and flake8-simplify 0.22.0 (dependabot does not read that file).
+Measured on the v0.2.6 tree: both black versions leave all 79 files unchanged
+and both flake8 plugin versions report nothing, so no active defect.
+
 **Acceptance Criteria**:
+- [ ] Hook pins for black and the flake8 plugins reconciled with
+      `requirements-dev.txt`, or the reason they differ written down
 - [ ] Decide whether the pre-commit mypy hook covers `tests/` or is documented
       as deliberately narrower than the gate
 - [ ] Hook's mypy version reconciled with `requirements-dev.txt`
 - [ ] Remaining Lint steps either routed through their make target or left
       duplicated on purpose, with the reason written down
+
+### TECH-009: a failed scheduled publish tells nobody
+
+**Status**: planned | **Created**: 2026-12-24
+
+**Context**: The weekly `Docker Publish` run failed on 2026-12-07, 12-14 and
+12-21 (BUG-008) and nothing surfaced it: the `weekly` tag simply stopped
+moving, and any deployment that follows it kept running the image of
+2026-11-30 while reporting healthy. The failure was found by reading the run
+list, three weeks late. The README badge turns red, and GitHub mails the
+workflow's last editor, but neither is a signal anyone was watching.
+
+The weekly tag exists so that YouTube breakage fixes reach users without an
+app release, so a silent stall defeats its purpose exactly when it matters.
+
+**Acceptance Criteria**:
+- [ ] A failed scheduled or dispatched publish opens (or updates) an issue in
+      this repo, with the failing step and a link to the run
+- [ ] The check is shown to fire: a dispatch on a branch with a deliberately
+      unresolvable pin produces the issue
+- [ ] A later green run closes it
+
+### DEBT-009: the explicit curl_cffi pin can stall the weekly build the same way
+
+**Status**: planned | **Created**: 2026-12-24
+
+**Context**: BUG-008 removed the second `yt-dlp-ejs` pin. `curl_cffi` keeps an
+explicit pin next to yt-dlp's `curl-cffi` extra, on purpose (the extra is a
+range, not an exact version, so without our line the version would float). The
+weekly refresh rewrites only the yt-dlp line, so the two can still disagree,
+in either direction:
+
+- a yt-dlp release that drops the pinned version from its range fails the
+  weekly build like BUG-008 did. Measured ranges: yt-dlp 2026.7.4 accepts
+  `<0.16`, 2026.12.12 accepts `<0.18`. Upstream has only widened the ceiling
+  so far, which is why this has not fired
+- dependabot bumps `curl-cffi` on its own and can propose a version the pinned
+  yt-dlp rejects. That did fire: PR #121 (0.16.0 against yt-dlp 2026.7.4) sat
+  red for four months and held a slot of the pip queue
+
+yt-dlp publishes the exact version it tests against in its `pin-curl-cffi`
+extra (0.17.0 for 2026.12.12), which is where the v0.2.6 pin came from.
+
+**Acceptance Criteria**:
+- [ ] Decide between: weekly builds drop the explicit `curl_cffi` line and
+      take what yt-dlp's range resolves to; or the weekly step rewrites it
+      from the `pin-curl-cffi` extra of the yt-dlp release it just selected
+- [ ] dependabot no longer proposes `curl-cffi` alone (an `ignore` entry, or a
+      group with yt-dlp), so a bump the yt-dlp pin cannot accept does not
+      occupy the queue
+- [ ] Whatever is chosen is shown to fail when it should: a pin outside the
+      range must still stop a release build
 
 ### DEBT-008: the unicode traversal test does not test unicode
 
@@ -165,9 +226,95 @@ transcript endpoint can fall back to a config-declared external service.
 
 <!-- Move items here when work begins -->
 
+### TECH-010: Drain the dependabot queue and release v0.2.6
+
+**Status**: in_progress | **Created**: 2026-12-24
+
+**Context**: Nine dependabot PRs were open, the oldest since 2026-08-10, with
+both queues full (pip 5/5, github-actions 3/3). None had been refreshed in
+four months: #119 still proposed fastapi 0.141.1 while PyPI was at 0.168.4.
+The yt-dlp pin had not moved since 2026.7.4 for the same reason, plus BUG-008.
+
+Eight were green and are absorbed as one branch made of merge commits of the
+dependabot branches themselves, tested once as a set (fresh environment:
+lint, `make type-check`, bandit, 911 tests). The ninth, #121, is superseded by
+the yt-dlp pin bump of BUG-008.
+
+Expect a new round of dependabot PRs on the first Monday after the queue
+empties: everything absorbed here is the August proposal, not today's latest.
+
+**Acceptance Criteria**:
+- [x] Eight green bumps merged as a set, the ninth superseded with the reason
+- [x] Release candidate image built from the release branch and exercised
+      against real YouTube: `/health`, `/info`, `/formats`, `/transcript`, and a
+      real audio download landing in the mounted output directory
+- [ ] `docker-publish.yml` dispatched once before tagging: #117 and #124 bump
+      actions that only that workflow uses, and it does not run on PRs
+- [ ] Tag `v0.2.6` published, `X.Y.Z` / `X.Y` / `latest` images on GHCR
+- [ ] `weekly` rebuilt from `main` after the tag
+- [ ] #127 answered and closed
+
 ---
 
 ## Completed
+
+### BUG-007: downloads ignore APP_STORAGE_OUTPUT_DIR (#127)
+
+**Status**: completed | **Created**: 2026-12-24 | **Completed**: 2026-12-24
+
+**Context**: Reported by a user of the `weekly` image. The download command
+never carried the output directory, so yt-dlp wrote relative to the process
+working directory (`/app`) and the job reported that path. A volume mounted on
+the output directory stayed empty, and the cleanup, which scans only the
+configured directory, never saw the files.
+
+Third instance of the same family as BUG-002/003/004 and BUG-005: test mode
+masked it. The mock executor took the output directory from its constructor and
+wrote there whatever the command said.
+
+**Measured on real YouTube, same request against both images** (audio
+download with `APP_STORAGE_OUTPUT_DIR=/app/downloads` and a host directory
+mounted there):
+
+- published `weekly` (0.2.5): `file_path` is `/app/<title> [<id>].mp3`, the
+  mounted directory is empty
+- release candidate: `file_path` is `/app/downloads/<title> [<id>].mp3`, the
+  file is in the mounted directory; a custom `output_template` with a
+  subdirectory lands under it as well
+
+**Acceptance Criteria**:
+- [x] The configured directory reaches yt-dlp (`--paths`)
+- [x] The mock executor writes where the command points, so test mode can no
+      longer hide a missing destination
+- [x] A unit test on the argv and an e2e test on the file location, both shown
+      to fail with the two argv lines removed (`2 failed, 15 passed`)
+
+### BUG-008: weekly image build failing since 2026-12-07
+
+**Status**: completed | **Created**: 2026-12-24 | **Completed**: 2026-12-24
+
+**Context**: `pip install -r requirements-ytdlp.txt` could not resolve:
+`yt-dlp[default]==2026.12.12 depends on yt-dlp-ejs==0.9.0` against our own
+`yt-dlp-ejs==0.8.0`. yt-dlp's `default` extra requires the exact yt-dlp-ejs
+each release was built against (checked on 2026.7.4, 2026.12.12 and five
+development builds in between: always `==`), so our line was a second pin that
+could only disagree. The weekly step rewrites the yt-dlp line alone.
+
+The line is removed instead of being rewritten by the weekly step: one pin
+cannot drift from itself, and the same change unblocks dependabot, which could
+not bump yt-dlp alone either.
+
+**Acceptance Criteria**:
+- [x] The workflow's own refresh step, extracted from the YAML and run on both
+      versions of the file: the old one fails with the error of the scheduled
+      run, the new one resolves yt-dlp 2026.12.12 with yt-dlp-ejs 0.9.0
+- [x] Left at 2026.7.4 the new file still resolves yt-dlp-ejs 0.8.0
+- [x] Smoke test fails on an image without yt-dlp-ejs (shown on a copy of the
+      release candidate with the package uninstalled)
+- [x] yt-dlp pin moved to 2026.12.12, curl_cffi to 0.17.0
+
+Follow-ups split out: TECH-009 (the failure was silent), DEBT-009 (curl_cffi
+has the same shape).
 
 ### DEBT-006: a few tests cannot fail
 

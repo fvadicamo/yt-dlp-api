@@ -1,13 +1,15 @@
 # Claude Code Context - yt-dlp REST API
 
-**Last Updated**: 2026-08-05
+**Last Updated**: 2026-12-24
 **Branch**: `develop`
-**Current Task**: none open. Production readiness waves all closed; the backlog
-holds two demand-gated items (TECH-007 adoption, FEAT-004 external STT contract)
-plus DEBT-004 (type gates outside CI), DEBT-007 (TestClient on httpx2) and
-DEBT-008 (unicode traversal coverage)
+**Current Task**: TECH-010 (release v0.2.6: tag, publish, answer #127) until its
+boxes in the backlog are ticked. Otherwise the backlog holds two demand-gated
+items (TECH-007 adoption, FEAT-004 external STT contract) plus TECH-009 (a
+failed weekly publish tells nobody), DEBT-004 (gates outside CI), DEBT-007
+(TestClient on httpx2), DEBT-008 (unicode traversal coverage) and DEBT-009
+(curl_cffi pin against the weekly refresh)
 **Repo**: https://github.com/fvadicamo/yt-dlp-api
-**Latest Release**: v0.2.5 - Container zombie fix
+**Latest Release**: v0.2.6 - Output directory and weekly build fix
 
 @../.s2s/CONTEXT.md
 
@@ -245,8 +247,8 @@ git push origin --delete feature/<task-name>
 ## 📊 Project Status
 
 **Coverage**: 94% (gate: 90%, enforced in CI and pre-push) ✅
-**Tests Passing**: 911 tests ✅
-**Latest Release**: v0.2.5 (2026-11-27)
+**Tests Passing**: 913 tests ✅
+**Latest Release**: v0.2.6 (2026-12-24)
 
 ### MVP Status: COMPLETE ✅
 
@@ -375,6 +377,27 @@ turned every owning test red. Trusting the report would have meant "fixing"
 five working tests. The greppable half of the scan is
 `grep -rnE "^\s*assert .*\bor\b" tests/`; the non-greppable half needs the same
 deliberate break as the sites themselves.
+
+### Maintenance pass 2026-12-24 (release v0.2.6)
+
+Two bugs, neither visible to the suite: downloads ignored
+`APP_STORAGE_OUTPUT_DIR` (#127, BUG-007) and the weekly image build had been
+failing for three Mondays (BUG-008). Details in the backlog.
+
+- **The mock executor must take its inputs from the command, never from its
+  own configuration.** It used to write downloads into a directory handed to
+  its constructor, so a command with no destination looked correct in test
+  mode. Any new yt-dlp flag the provider relies on gets the same treatment:
+  the mock reads it from the argv, and a test fails when the argv lacks it.
+- **Do not pin a package that yt-dlp already pins exactly.** `yt-dlp-ejs`
+  arrives through the `default` extra with `==`. A second line can only
+  disagree with it, and the weekly refresh rewrites the yt-dlp line alone.
+  `curl_cffi` is the remaining case (a range upstream, so our pin is real):
+  take its version from yt-dlp's `pin-curl-cffi` extra, see DEBT-009.
+- **Look at the scheduled runs, not only at the PR checks**:
+  `gh run list --workflow docker-publish.yml --limit 5`. A failed weekly
+  publish notifies nobody (TECH-009) and a deployment following `weekly` keeps
+  reporting healthy on the old image.
 
 ---
 
