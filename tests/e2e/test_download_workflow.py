@@ -8,6 +8,7 @@ Tests the full request flow:
 """
 
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -141,6 +142,38 @@ class TestDownloadWorkflow:
             time.sleep(0.2)
 
         assert completed, "Job did not complete in time"
+
+    def test_download_lands_in_configured_output_dir(
+        self,
+        e2e_client: TestClient,
+        auth_headers: dict,
+        demo_video_url: str,
+        temp_downloads_dir: str,
+    ) -> None:
+        """The file is written under APP_STORAGE_OUTPUT_DIR (#127).
+
+        The mock executor writes where the yt-dlp command says, like the real
+        binary, so this fails when the command does not carry the directory.
+        """
+        response = e2e_client.post(
+            "/api/v1/download",
+            json={"url": demo_video_url},
+            headers=auth_headers,
+        )
+        assert response.status_code == 202
+        job_id = response.json()["job_id"]
+
+        job_data: dict = {}
+        for _ in range(20):
+            job_data = e2e_client.get(f"/api/v1/jobs/{job_id}", headers=auth_headers).json()
+            if job_data["status"] in ("completed", "failed"):
+                break
+            time.sleep(0.2)
+
+        assert job_data["status"] == "completed", job_data.get("error_message")
+        file_path = Path(job_data["file_path"])
+        assert file_path.parent == Path(temp_downloads_dir)
+        assert file_path.is_file()
 
     def test_audio_extraction_workflow(
         self, e2e_client: TestClient, auth_headers: dict, short_video_url: str
