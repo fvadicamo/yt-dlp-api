@@ -89,9 +89,10 @@ check "transcript (mocked)" 200 \
 # extra (requirements-ytdlp.txt). Test mode never calls the real yt-dlp, so
 # an image without the scripts would pass everything above and then fail
 # every real YouTube call on signature solving.
-if ! ejs_version=$($DOCKER exec "$NAME" python -c \
-    'import importlib.metadata as m; print(m.version("yt-dlp-ejs"))'); then
-    echo "FAIL: could not read a yt-dlp-ejs version in the image (error above)"
+ejs_version=$($DOCKER exec "$NAME" python -c \
+    'import importlib.metadata as m; print(m.version("yt-dlp-ejs"))') || ejs_version=""
+if [ -z "$ejs_version" ]; then
+    echo "FAIL: could not read a yt-dlp-ejs version in the image (error above, if any)"
     exit 1
 fi
 echo "OK: yt-dlp-ejs installed (${ejs_version})"
@@ -100,19 +101,22 @@ echo "OK: yt-dlp-ejs installed (${ejs_version})"
 # Node.js below its own minimum and then solves no challenge, while every
 # check above stays green. Ask yt-dlp itself, with the runtime the app
 # configures at startup: its verbose header names the runtime it found.
-js_line=$($DOCKER exec "$NAME" sh -c \
-    'yt-dlp --ignore-config --js-runtimes node -v 2>&1 | grep "JS runtimes:"' || true)
-case "$js_line" in
-    *"JS runtimes: node-"*"(unsupported)"*)
-        echo "FAIL: yt-dlp does not support the Node.js in the image: ${js_line}"
+# yt-dlp exits non-zero here (no URL given) after printing the header.
+js_out=$($DOCKER exec "$NAME" yt-dlp --ignore-config --js-runtimes node -v 2>&1 || true)
+js_line=$(grep "JS runtimes:" <<< "$js_out" || true)
+node_item=$(grep -o 'node-[^,]*' <<< "$js_line" || true)
+case "$node_item" in
+    "")
+        echo "FAIL: could not read the Node.js runtime yt-dlp found. Its output:"
+        tail -15 <<< "$js_out"
         exit 1
         ;;
-    *"JS runtimes: node-"*)
-        echo "OK: yt-dlp accepts the JS runtime (${js_line#*JS runtimes: })"
+    *"(unsupported)"*)
+        echo "FAIL: yt-dlp does not support the Node.js in the image: ${node_item}"
+        exit 1
         ;;
     *)
-        echo "FAIL: could not read the JS runtime yt-dlp found (got: '${js_line}')"
-        exit 1
+        echo "OK: yt-dlp accepts the JS runtime (${node_item})"
         ;;
 esac
 

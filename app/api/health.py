@@ -251,7 +251,7 @@ async def health_check() -> JSONResponse:
     Verifies all system components:
     - yt-dlp availability and version
     - ffmpeg availability and version
-    - Node.js >= 20 availability
+    - Node.js >= 22 availability (the oldest yt-dlp accepts)
     - Cookie file status
     - Storage availability
     - YouTube connectivity (timeouts.health_check, default 10s)

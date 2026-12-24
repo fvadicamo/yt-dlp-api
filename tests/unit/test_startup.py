@@ -247,22 +247,6 @@ class TestCheckNodejs:
             assert StartupValidator.MIN_NODEJS_VERSION == 22
 
     @pytest.mark.asyncio
-    async def test_health_reports_a_node_ytdlp_refuses_as_unhealthy(self) -> None:
-        """/health must not call healthy a Node.js that yt-dlp will not use."""
-        from app.api.health import _check_nodejs
-
-        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
-            mock_proc = AsyncMock()
-            mock_proc.returncode = 0
-            mock_proc.communicate = AsyncMock(return_value=(b"v20.20.2", b""))
-            mock_subprocess.return_value = mock_proc
-
-            result = await _check_nodejs()
-
-            assert result.status == "unhealthy"
-            assert result.version == "v20.20.2"
-
-    @pytest.mark.asyncio
     async def test_nodejs_version_too_old(self) -> None:
         """Test Node.js check with version < 20."""
         with patch("asyncio.create_subprocess_exec") as mock_subprocess:
@@ -365,6 +349,23 @@ class TestStartupValidatorChecks:
             assert result.passed is True
             assert result.critical is True
             assert result.version == "v20.10.0"
+
+    @pytest.mark.asyncio
+    async def test_check_nodejs_refuses_a_node_ytdlp_refuses(
+        self, validator: StartupValidator
+    ) -> None:
+        """The startup check itself, not a mock of it, turns Node.js 20 down."""
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_proc = AsyncMock()
+            mock_proc.returncode = 0
+            mock_proc.communicate = AsyncMock(return_value=(b"v20.20.2", b""))
+            mock_subprocess.return_value = mock_proc
+
+            result = await validator.check_nodejs()
+
+            assert result.passed is False
+            assert result.critical is True
+            assert result.message is not None and "22" in result.message
 
     @pytest.mark.asyncio
     async def test_check_nodejs_version_too_old(self, validator: StartupValidator) -> None:

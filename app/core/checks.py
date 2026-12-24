@@ -5,7 +5,7 @@ dependencies like yt-dlp, ffmpeg, and Node.js. Used by both the
 startup validator and health check endpoints.
 
 Implements requirements:
-- Req 10: JavaScript Challenge Resolution (Node.js >= 20)
+- Req 10: JavaScript Challenge Resolution (Node.js >= MIN_NODEJS_VERSION)
 - Req 11: Health monitoring with component verification
 """
 
