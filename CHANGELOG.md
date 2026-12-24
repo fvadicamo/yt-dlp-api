@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- yt-dlp is pinned at 2026.12.12 (from 2026.7.4), which brings `yt-dlp-ejs`
+  0.9.0 through its `default` extra, and `curl_cffi` at 0.17.0 (from 0.15.0),
+  the version yt-dlp's own `pin-curl-cffi` extra names for that release.
+  Release images had been shipping a five-month-old yt-dlp
+
 ### Fixed
 
 - The weekly image build had been failing since 2026-12-07, so the rolling
