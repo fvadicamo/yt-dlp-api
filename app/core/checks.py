@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from app.utils.environment import subprocess_env
+from app.utils.environment import subprocess_env, ytdlp_command
 
 
 @dataclass
@@ -117,7 +117,7 @@ async def check_ytdlp(timeout: float = 5.0) -> CheckResult:
 
     return await _run_binary_check(
         name="ytdlp",
-        command=["yt-dlp", "--version"],
+        command=[*ytdlp_command(), "--version"],
         timeout=timeout,
         parse_output=parse_version,
     )

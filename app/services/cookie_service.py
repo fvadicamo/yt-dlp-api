@@ -12,7 +12,7 @@ from cachetools import TTLCache
 
 from app.providers.exceptions import CookieError
 from app.utils.cookies import exec_cookie_copy
-from app.utils.environment import subprocess_env
+from app.utils.environment import subprocess_env, ytdlp_command
 
 logger = structlog.get_logger(__name__)
 
@@ -472,7 +472,7 @@ class CookieService:
             # yt-dlp rewrites the jar on exit and the configured file may
             # live on a read-only mount (BUG-002).
             auth_cmd = [
-                "yt-dlp",
+                *ytdlp_command(),
                 "--cookies",
                 cookie_path,
                 "--simulate",

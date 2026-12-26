@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-26
+
+Completes the hardening of 0.2.7. Upgrading is recommended for all deployments.
+
+### Security
+
+- yt-dlp reads its options only from the command and from the configuration file
+  of the service user (`~/.config/yt-dlp/config`, or the same path under
+  `XDG_CONFIG_HOME`). It also looked in the output directory, where clients
+  choose the file names, so a download could stop the following ones
+
+### Changed
+
+- The other yt-dlp configuration files, such as `/etc/yt-dlp.conf` and
+  `~/yt-dlp.conf`, are no longer read. Move their options to the file above
+- The service passes `--js-runtimes node` in the command, so that file does not
+  need it
+
 ## [0.2.7] - 2026-12-26
 
 Security release for every earlier version. Upgrading is recommended for all
@@ -519,7 +537,8 @@ Initial MVP release of yt-dlp REST API.
 - Trivy security scan passed (0 critical vulnerabilities)
 - Fixed CVE-2024-47874 (DoS vulnerability in starlette) by upgrading FastAPI to 0.115.6
 
-[Unreleased]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.7...HEAD
+[Unreleased]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.8...HEAD
+[0.2.8]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.4...v0.2.5

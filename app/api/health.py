@@ -20,7 +20,7 @@ from app import __version__
 from app.api.schemas import ComponentHealth, HealthResponse, LivenessResponse, ReadinessResponse
 from app.core.checks import check_ffmpeg, check_nodejs, check_ytdlp
 from app.core.config import ConfigService
-from app.utils.environment import subprocess_env
+from app.utils.environment import subprocess_env, ytdlp_command
 
 
 def _is_test_mode() -> bool:
@@ -138,7 +138,7 @@ async def _check_youtube_connectivity() -> ComponentHealth:
 
     try:
         proc = await asyncio.create_subprocess_exec(
-            "yt-dlp",
+            *ytdlp_command(),
             "--simulate",
             "--no-playlist",
             "--skip-download",

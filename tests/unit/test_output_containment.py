@@ -64,18 +64,26 @@ def hostile_info(tmp_path: Path) -> Path:
         ("\u2024\u2024/x.%(ext)s", "\u2024\u2024/x.mp4"),
         ("\ufe52\ufe52/x.%(ext)s", "\ufe52\ufe52/x.mp4"),
         ("%(album)s/x.%(ext)s", "NA/x.mp4"),
+        ("yt-dlp.conf", "yt-dlp.conf"),
     ],
 )
 @pytest.mark.asyncio
-async def test_hostile_metadata_stays_inside(tmp_path, hostile_info, template, expected):
+async def test_hostile_metadata_stays_inside(
+    tmp_path, hostile_info, template, expected, monkeypatch
+):
     """The command built by the provider keeps the file in the output directory."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    # A download can have this name: yt-dlp must not take options from it
+    (output_dir / "yt-dlp.conf").write_text("--no-such-option\n")
     provider = YouTubeProvider({"output_dir": str(output_dir)})
 
     async def run(cmd: List[str], **_: object) -> subprocess.CompletedProcess:
         # Same options, but metadata from the file and no download
-        command = [sys.executable, "-m", "yt_dlp", "--ignore-config", "--simulate"]
-        command += ["--load-info-json", str(hostile_info), *cmd[3:-1]]
+        cookies = cmd.index("--cookies")
+        command = [sys.executable, "-m", "yt_dlp", "--simulate", *cmd[1:cookies]]
+        command += ["--load-info-json", str(hostile_info), *cmd[cookies + 2 : -1]]
         command[command.index("after_move:filepath")] = "filename"
         result = subprocess.run(command, capture_output=True, check=True)
         path = Path(result.stdout.decode().strip())
