@@ -43,7 +43,12 @@ is unchanged. Deployments that run outside the image need Node.js 22 or newer.
   volume mounted on the output directory stayed empty, and the files sat
   outside the reach of the automatic cleanup. The directory is now passed to
   yt-dlp with `--paths`. Files downloaded by earlier versions stay in the
-  container's writable layer until the container is recreated (#127)
+  container's writable layer until the container is recreated (#127). Because
+  downloads now land where the automatic cleanup looks, it applies to them:
+  when the disk holding the output directory is at least 80% full, files older
+  than 24 hours are deleted. To keep them longer, raise
+  `APP_STORAGE_CLEANUP_AGE` (hours) or `APP_STORAGE_CLEANUP_THRESHOLD`
+  (percent)
 - Test mode hid the bug above: the mock executor wrote into the configured
   directory by itself, whatever the command said. It now writes into the
   directory the command names, and into the working directory when the
