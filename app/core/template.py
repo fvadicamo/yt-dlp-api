@@ -243,7 +243,8 @@ class TemplateProcessor:
 
         # yt-dlp expands a leading ~ and reads "subtitle:PATH" as the path of
         # another file type
-        if re.match(r"~|[\w,-]*:", template):
+        prefix, colon, _ = template.partition(":")
+        if template.startswith("~") or (colon and re.fullmatch(r"[\w,-]*", prefix)):
             return "Template cannot start with '~' or a 'type:' prefix"
 
         fields = self.FIELD_PATTERN.finditer(template)
