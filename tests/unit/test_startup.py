@@ -439,6 +439,26 @@ class TestStorageValidation:
             assert result.message is not None
             assert "cannot write" in result.message.lower()
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "output,passed", [("", False), (".config", False), ("downloads", True)]
+    )
+    async def test_storage_refuses_directory_with_ytdlp_config(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, output: str, passed: bool
+    ) -> None:
+        """Test the output directory cannot hold the yt-dlp configuration file."""
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
+        config = Config(
+            security=SecurityConfig(api_keys=["test"]),
+            storage=StorageConfig(output_dir=str(tmp_path / output)),
+        )
+
+        result = await StartupValidator(config).check_storage()
+
+        assert result.passed is passed
+        assert result.critical is True
+        assert passed or "yt-dlp configuration" in str(result.message)
+
 
 class TestCookieValidation:
     """Tests for cookie file validation."""

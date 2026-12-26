@@ -256,6 +256,20 @@ transcript endpoint can fall back to a config-declared external service.
 
 ## Completed
 
+### BUG-011: the service started without API keys and accepted any client
+
+**Status**: completed | **Created**: 2026-12-26 | **Completed**: 2026-12-26
+
+**Context**: `ConfigService.validate()` refused an empty `api_keys` and had its
+own tests, but nothing called it, so the documented behaviour never ran. The
+startup now calls it. Fixed in v0.2.9, together with an output directory that
+contains the yt-dlp configuration file.
+
+**Acceptance Criteria**:
+- [x] No API key, or only blank ones: the service does not start
+- [x] The test goes through the real application startup, not the validator alone
+- [x] `APP_SECURITY_ALLOW_DEGRADED_START=true` keeps working without a key
+
 ### BUG-010: an output template could reach outside the output directory
 
 **Status**: completed | **Created**: 2026-12-26 | **Completed**: 2026-12-26

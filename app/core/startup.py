@@ -312,6 +312,21 @@ class StartupValidator:
         """
         output_dir = Path(self.config.storage.output_dir)
 
+        # Clients choose the file names there, and yt-dlp would read its options
+        # from a download
+        config_file = ytdlp_config_file()
+        if config_file.resolve().is_relative_to(output_dir.resolve()):
+            logger.error("storage_contains_ytdlp_config", path=str(output_dir))
+            return ComponentCheckResult(
+                name="storage",
+                passed=False,
+                critical=True,
+                message=(
+                    f"Output directory {output_dir} contains the yt-dlp configuration "
+                    f"file path ({config_file}), use a subdirectory instead"
+                ),
+            )
+
         try:
             # Create directory if it doesn't exist
             if not output_dir.exists():

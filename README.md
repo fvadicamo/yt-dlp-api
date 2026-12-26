@@ -63,6 +63,8 @@ docker compose up -d
 ```bash
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements-dev.txt
+export APP_SECURITY_API_KEYS='["your-api-key"]'
+export APP_SECURITY_ALLOW_DEGRADED_START=true   # optional: start without cookies
 uvicorn app.main:app --reload
 ```
 
@@ -185,7 +187,7 @@ Common environment variables (full reference: [CONFIGURATION.md](CONFIGURATION.m
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `APP_SECURITY_API_KEYS` | (required) | JSON array of API keys, e.g. `["key1", "key2"]` |
-| `APP_SECURITY_ALLOW_DEGRADED_START` | `false` | Start without valid cookies |
+| `APP_SECURITY_ALLOW_DEGRADED_START` | `false` | Start without valid cookies. Without API keys too, and then any key is accepted |
 | `APP_YOUTUBE_COOKIE_PATH` | – | Path to the Netscape cookie file |
 | `APP_LOGGING_LEVEL` | `INFO` | DEBUG, INFO, WARNING, ERROR |
 | `APP_WEBHOOKS_ENABLED` | `false` | Master switch for job webhooks |

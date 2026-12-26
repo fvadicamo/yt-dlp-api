@@ -85,7 +85,7 @@ storage:
 
 | Field | Type | Default | Env Variable | Validation |
 |-------|------|---------|--------------|------------|
-| `output_dir` | string | `/app/downloads` | `APP_STORAGE_OUTPUT_DIR` | Valid writable path |
+| `output_dir` | string | `/app/downloads` | `APP_STORAGE_OUTPUT_DIR` | Writable path, not one that contains the yt-dlp configuration file (such as the home directory) |
 | `cookie_dir` | string | `/app/cookies` | `APP_STORAGE_COOKIE_DIR` | Valid readable path |
 | `cleanup_age` | integer | `24` | `APP_STORAGE_CLEANUP_AGE` | >= 1 |
 | `cleanup_threshold` | integer | `80` | `APP_STORAGE_CLEANUP_THRESHOLD` | 1-100 |
@@ -232,7 +232,7 @@ Authentication and CORS settings.
 ```yaml
 security:
   api_keys: []                 # List of valid API keys
-  allow_degraded_start: false  # Start without cookies
+  allow_degraded_start: false  # Start without cookies or API keys
   cors_origins: ["*"]          # Allowed CORS origins
 ```
 
@@ -243,7 +243,9 @@ security:
 | `cors_origins` | list[string] | `["*"]` | `APP_SECURITY_CORS_ORIGINS` | JSON array of origins |
 
 **Security Notes:**
-- `api_keys` must be set unless `allow_degraded_start: true`
+- The service does not start without an API key, unless `allow_degraded_start: true`.
+  With that setting and no key, it accepts any value of `X-API-Key`: always set a key
+  if others can reach the service
 - API keys should be 32+ characters for security
 - Use specific CORS origins in production instead of `*`
 
@@ -389,16 +391,24 @@ rate_limiting:
 
 ### "At least one API key must be configured"
 
-**Cause:** `security.api_keys` is empty and `allow_degraded_start` is false.
+**Cause:** `security.api_keys` is empty, or holds only blank strings, and
+`allow_degraded_start` is false.
 
 **Fix:**
 ```bash
 # Via environment
 export APP_SECURITY_API_KEYS='["your-api-key"]'
 
-# Or enable degraded start for testing
+# Or, for local testing only, start without authentication
 export APP_SECURITY_ALLOW_DEGRADED_START=true
 ```
+
+### "Output directory ... contains the yt-dlp configuration file path"
+
+**Cause:** `storage.output_dir` is the home directory of the service user, or another
+directory above `.config/yt-dlp`. A download could replace the yt-dlp options.
+
+**Fix:** use a subdirectory, for example `~/downloads` written as an absolute path.
 
 ### "cleanup_threshold must be between 1 and 100"
 
