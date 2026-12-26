@@ -6,12 +6,13 @@ import structlog
 from fastapi import APIRouter, Depends, HTTPException, status  # type: ignore[import-not-found]
 from pydantic import BaseModel
 
+from app.middleware.auth import require_api_key
 from app.providers.exceptions import CookieError
 from app.services.cookie_service import CookieService
 
 logger = structlog.get_logger(__name__)
 
-router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
+router = APIRouter(prefix="/api/v1/admin", tags=["admin"], dependencies=[Depends(require_api_key)])
 
 
 class ProviderRequest(BaseModel):

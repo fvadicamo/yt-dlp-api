@@ -10,7 +10,7 @@ refresh), DEBT-010 (cleanup skips subdirectories and dot-files), DEBT-011 (mock
 ignores the output template) and DEBT-012 (containment unchecked against a newer
 yt-dlp)
 **Repo**: https://github.com/fvadicamo/yt-dlp-api
-**Latest Release**: v0.2.9 - API key required at startup
+**Latest Release**: v0.2.9 - API key required everywhere
 
 @../.s2s/CONTEXT.md
 
@@ -248,7 +248,7 @@ git push origin --delete feature/<task-name>
 ## 📊 Project Status
 
 **Coverage**: 94% (gate: 90%, enforced in CI and pre-push) ✅
-**Tests Passing**: 1014 tests ✅
+**Tests Passing**: 1018 tests ✅
 **Latest Release**: v0.2.9 (2026-12-26)
 
 ### MVP Status: COMPLETE ✅
@@ -426,8 +426,10 @@ BUG-010, output templates. Three rules for the next change in that area:
 - **Metadata is input too.** The title and the channel are chosen by whoever
   uploads the video, and yt-dlp cleans them less than one expects.
 
-BUG-011 (v0.2.9): the check on missing API keys had its own tests and no caller.
-Test a startup check through the lifespan (`TestClient(create_app())`).
+BUG-011 (v0.2.9): the check on missing API keys had its own tests and no caller,
+and the admin endpoints had no authentication. Test startup and access on the
+real application: `with TestClient(create_app()):` (without `with`, the startup
+does not run).
 
 Merging stacked PRs one by one can leave the last one `dirty` on GitHub while
 `git merge-tree` is clean (two merge bases). Merge `develop` into that branch

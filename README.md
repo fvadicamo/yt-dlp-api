@@ -65,6 +65,7 @@ python3 -m venv venv && source venv/bin/activate
 pip install -r requirements-dev.txt
 export APP_SECURITY_API_KEYS='["your-api-key"]'
 export APP_SECURITY_ALLOW_DEGRADED_START=true   # optional: start without cookies
+export APP_STORAGE_OUTPUT_DIR="$PWD/downloads"
 uvicorn app.main:app --reload
 ```
 

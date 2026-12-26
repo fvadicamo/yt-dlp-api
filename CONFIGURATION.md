@@ -244,8 +244,8 @@ security:
 
 **Security Notes:**
 - The service does not start without an API key, unless `allow_degraded_start: true`.
-  With that setting and no key, it accepts any value of `X-API-Key`: always set a key
-  if others can reach the service
+  With that setting and an empty list, it accepts any value of `X-API-Key`: always set
+  a key if others can reach the service
 - API keys should be 32+ characters for security
 - Use specific CORS origins in production instead of `*`
 
@@ -355,7 +355,7 @@ storage:
 ### High Security Environment
 
 ```yaml
-security:
+security:                    # API keys from APP_SECURITY_API_KEYS
   cors_origins: ["https://app.example.com"]
   allow_degraded_start: false
 
@@ -406,7 +406,8 @@ export APP_SECURITY_ALLOW_DEGRADED_START=true
 ### "Output directory ... contains the yt-dlp configuration file path"
 
 **Cause:** `storage.output_dir` is the home directory of the service user, or another
-directory above `.config/yt-dlp`. A download could replace the yt-dlp options.
+directory above `.config/yt-dlp`. A download could create that file, and yt-dlp would
+read its options from it.
 
 **Fix:** use a subdirectory, for example `~/downloads` written as an absolute path.
 

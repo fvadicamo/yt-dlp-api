@@ -104,7 +104,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Configure logging
     configure_logging(config.logging.level, config.logging.format)
 
-    # Without an API key every client would be accepted
+    # Without an API key any value of X-API-Key would be accepted
     config_service.validate()
 
     logger.info(

@@ -721,6 +721,28 @@ class TestApplicationLifecycle:
         ):
             pass
 
+    def test_every_other_endpoint_requires_api_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Test only the monitoring endpoints answer without a valid API key."""
+        from app.main import create_app
+        from app.middleware import auth
+
+        monkeypatch.setattr(auth, "_auth_instance", auth.APIKeyAuth(["key"]))
+        app = create_app()
+        client = TestClient(app, raise_server_exceptions=False)
+        public = {"/health", "/liveness", "/readiness", "/metrics"}
+        protected = [
+            (method, path)
+            for path, methods in app.openapi()["paths"].items()
+            for method in methods
+            if path not in public
+        ]
+
+        assert ("post", "/api/v1/admin/reload-cookie") in protected
+        for method, path in protected:
+            for headers in ({}, {"X-API-Key": "wrong"}):
+                response = client.request(method, path, headers=headers)
+                assert response.status_code == 401, (method, path, headers)
+
     def test_openapi_schema_includes_metadata(self, test_app: FastAPI) -> None:
         """Test that OpenAPI schema includes proper metadata."""
         client = TestClient(test_app)

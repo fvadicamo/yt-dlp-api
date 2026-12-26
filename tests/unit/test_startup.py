@@ -459,6 +459,26 @@ class TestStorageValidation:
         assert result.critical is True
         assert passed or "yt-dlp configuration" in str(result.message)
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("output,passed", [("home", False), ("store", False), ("dl", True)])
+    async def test_storage_follows_links_to_ytdlp_config(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, output: str, passed: bool
+    ) -> None:
+        """Test a linked configuration directory counts in both places."""
+        for name in ("home", "store/dotfiles", "dl"):
+            (tmp_path / name).mkdir(parents=True)
+        (tmp_path / "home" / ".config").symlink_to(tmp_path / "store" / "dotfiles")
+        (tmp_path / "link").symlink_to(tmp_path / output)
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "home" / ".config"))
+        config = Config(
+            security=SecurityConfig(api_keys=["test"]),
+            storage=StorageConfig(output_dir=str(tmp_path / "link")),
+        )
+
+        result = await StartupValidator(config).check_storage()
+
+        assert result.passed is passed
+
 
 class TestCookieValidation:
     """Tests for cookie file validation."""

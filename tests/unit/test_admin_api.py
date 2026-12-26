@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.admin import router
+from app.middleware.auth import get_api_key
 from app.providers.exceptions import CookieError
 from app.services.cookie_service import CookieService
 
@@ -31,6 +32,7 @@ def app(mock_cookie_service):
     from app.api import admin
 
     app.dependency_overrides[admin.get_cookie_service] = get_mock_cookie_service
+    app.dependency_overrides[get_api_key] = lambda: "test-key"
 
     return app
 

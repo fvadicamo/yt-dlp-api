@@ -304,7 +304,8 @@ class StartupValidator:
     async def check_storage(self) -> ComponentCheckResult:
         """Check storage directory availability and permissions.
 
-        This is a CRITICAL check - startup fails if storage is not writable.
+        This is a CRITICAL check - startup fails if storage is not writable, or if
+        it contains the yt-dlp configuration file.
         Creates the output directory if it doesn't exist.
 
         Returns:
@@ -314,8 +315,9 @@ class StartupValidator:
 
         # Clients choose the file names there, and yt-dlp would read its options
         # from a download
-        config_file = ytdlp_config_file()
-        if config_file.resolve().is_relative_to(output_dir.resolve()):
+        config_file = Path(os.path.abspath(ytdlp_config_file()))
+        parents = (*config_file.parents, *config_file.resolve().parents)
+        if output_dir.resolve() in [parent.resolve() for parent in parents]:
             logger.error("storage_contains_ytdlp_config", path=str(output_dir))
             return ComponentCheckResult(
                 name="storage",
