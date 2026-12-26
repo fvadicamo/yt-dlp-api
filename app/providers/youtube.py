@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 
 import structlog
 
+from app.core.template import template_processor
 from app.models.video import DownloadResult, VideoFormat
 from app.providers.base import VideoProvider
 from app.providers.exceptions import (
@@ -20,6 +21,7 @@ from app.providers.exceptions import (
     VideoUnavailableError,
 )
 from app.utils.cookies import exec_cookie_copy
+from app.utils.environment import subprocess_env
 from app.utils.transcript import parse_vtt
 
 logger = structlog.get_logger(__name__)
@@ -57,7 +59,9 @@ class YouTubeProvider(VideoProvider):
         self.cookie_path: str = config.get("cookie_path") or "/app/cookies/youtube.txt"
         self.retry_attempts: int = config.get("retry_attempts", 3)
         self.retry_backoff: list = config.get("retry_backoff", [2, 4, 8])
-        self.output_dir: str = config.get("output_dir") or "/app/downloads"
+        # Absolute, so that yt-dlp and the storage manager agree on the directory:
+        # yt-dlp would expand a leading "~" that the storage manager does not
+        self.output_dir: str = os.path.abspath(config.get("output_dir") or "/app/downloads")
         self.cookie_service = cookie_service
 
         # Capture test mode at construction time (env var may not be visible in async context)
@@ -534,7 +538,17 @@ class YouTubeProvider(VideoProvider):
 
         # Output template
         if output_template:
-            cmd.extend(["-o", output_template])
+            template = template_processor.validate_template(output_template)
+            if not template.is_valid or not template.processed_path:
+                raise DownloadError(f"Invalid output template: {template.error_message}")
+            # Values made of these characters are not directory or file names: yt-dlp
+            # strips some of them, so that "\n_.." would become "..". Replaced at the
+            # "video" stage, after the fields of the chosen format are merged in
+            for field in template_processor.bare_fields(template.processed_path):
+                cmd.extend(
+                    ["--replace-in-metadata", f"video:{field}", r"^[\s\x00-\x1f\x7f._-]*$", "_"]
+                )
+            cmd.extend(["-o", template.processed_path])
 
         # Subtitles
         if include_subtitles:
@@ -568,6 +582,10 @@ class YouTubeProvider(VideoProvider):
         file_path = self._extract_file_path(stdout.decode())
         if not file_path:
             raise DownloadError("Could not determine output file path")
+        # Not resolved: a link inside the output directory is a choice of the operator
+        if not Path(os.path.abspath(file_path)).is_relative_to(self.output_dir):
+            logger.error("Download outside the output directory", file_path=file_path)
+            raise DownloadError("The file was not written to the output directory")
 
         # Get file size
         file_size = Path(file_path).stat().st_size
@@ -722,6 +740,7 @@ class YouTubeProvider(VideoProvider):
                     *cmd,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
+                    env=subprocess_env(),
                 )
 
                 if timeout:

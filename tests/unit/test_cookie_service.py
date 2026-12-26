@@ -350,6 +350,19 @@ class TestYouTubeAuthentication:
             assert result is True
 
     @pytest.mark.asyncio
+    async def test_youtube_authentication_without_app_settings(self, cookie_service, monkeypatch):
+        """yt-dlp gets the environment without the APP_* variables."""
+        monkeypatch.setenv("APP_SECURITY_API_KEYS", '["dummy-key"]')
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_process = AsyncMock()
+            mock_process.returncode = 0
+            mock_process.communicate = AsyncMock(return_value=(b"", b""))
+            mock_subprocess.return_value = mock_process
+            await cookie_service._test_youtube_authentication()
+        env = mock_subprocess.call_args.kwargs["env"]
+        assert not [key for key in env if key.startswith("APP_")]
+
+    @pytest.mark.asyncio
     async def test_youtube_authentication_failure(self, cookie_service):
         """Test failed YouTube authentication."""
         with patch("asyncio.create_subprocess_exec") as mock_subprocess:

@@ -2,15 +2,15 @@
 
 **Last Updated**: 2026-12-26
 **Branch**: `develop`
-**Current Task**: TECH-010 (release v0.2.6: tag, publish, answer #127) until its
-boxes in the backlog are ticked. Otherwise the backlog holds two demand-gated
-items (TECH-007 adoption, FEAT-004 external STT contract) plus TECH-009 (a
-failed weekly publish tells nobody), DEBT-004 (gates outside CI), DEBT-007
-(TestClient on httpx2), DEBT-008 (unicode traversal coverage), DEBT-009
-(curl_cffi pin against the weekly refresh), DEBT-010 (cleanup skips
-subdirectories and dot-files) and DEBT-011 (mock ignores the output template)
+**Current Task**: none. The backlog holds two demand-gated items (TECH-007
+adoption, FEAT-004 external STT contract) plus TECH-009 (a failed weekly publish
+tells nobody), TECH-011 (a pass with logged-in cookies), DEBT-004 (gates outside
+CI), DEBT-007 (TestClient on httpx2), DEBT-009 (curl_cffi pin against the weekly
+refresh), DEBT-010 (cleanup skips subdirectories and dot-files), DEBT-011 (mock
+ignores the output template) and DEBT-012 (containment unchecked against a newer
+yt-dlp)
 **Repo**: https://github.com/fvadicamo/yt-dlp-api
-**Latest Release**: v0.2.6 - Output directory and weekly build fix
+**Latest Release**: v0.2.7 - Output template hardening
 
 @../.s2s/CONTEXT.md
 
@@ -248,8 +248,8 @@ git push origin --delete feature/<task-name>
 ## 📊 Project Status
 
 **Coverage**: 94% (gate: 90%, enforced in CI and pre-push) ✅
-**Tests Passing**: 920 tests ✅
-**Latest Release**: v0.2.6 (2026-12-26)
+**Tests Passing**: 1000 tests ✅
+**Latest Release**: v0.2.7 (2026-12-26)
 
 ### MVP Status: COMPLETE ✅
 
@@ -411,6 +411,21 @@ Details in the backlog.
   `gh run list --workflow docker-publish.yml --limit 5`. A failed weekly
   publish notifies nobody (TECH-009) and a deployment following `weekly` keeps
   reporting healthy on the old image.
+
+### Security release 2026-12-26 (v0.2.7)
+
+BUG-010, output templates. Two rules for the next change in that area:
+
+- **Validate a foreign language with an allowlist, never by searching for bad
+  strings.** yt-dlp reads more syntax than its README shows. If a legitimate
+  template is refused, extend the grammar in `app/core/template.py` and rerun
+  `tests/unit/test_output_containment.py`, which uses the real yt-dlp.
+- **Metadata is input too.** The title and the channel are chosen by whoever
+  uploads the video, and yt-dlp cleans them less than one expects.
+
+Merging stacked PRs one by one can leave the last one `dirty` on GitHub while
+`git merge-tree` is clean (two merge bases). Merge `develop` into that branch
+and check that the tree did not change.
 
 ---
 

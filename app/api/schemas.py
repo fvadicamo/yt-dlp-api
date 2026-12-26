@@ -112,7 +112,11 @@ class DownloadRequest(BaseModel):
     )
     output_template: Optional[str] = Field(
         None,
-        description="Output filename template using yt-dlp placeholders",
+        description=(
+            "Output path template, relative to the output directory. Accepts the subset "
+            "of the yt-dlp placeholders listed in "
+            "https://github.com/fvadicamo/yt-dlp-api/blob/main/CONFIGURATION.md"
+        ),
         examples=["%(title)s.%(ext)s"],
     )
     extract_audio: bool = Field(False, description="Extract audio only")
