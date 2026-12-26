@@ -25,6 +25,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   install. Our line is gone: the scripts now follow the yt-dlp pin by
   construction, in release builds and in the weekly refresh alike, and the
   container smoke test fails if an image ships without them
+- Downloads ignored `APP_STORAGE_OUTPUT_DIR`: the yt-dlp command never
+  received the configured directory, so every file was written to the process
+  working directory (`/app` in the image) and the job reported that path. A
+  volume mounted on the output directory stayed empty, and the files sat
+  outside the reach of the automatic cleanup. The directory is now passed to
+  yt-dlp with `--paths`. Files downloaded by earlier versions stay in the
+  container's writable layer until the container is recreated (#127)
+- Test mode hid the bug above: the mock executor wrote into the configured
+  directory by itself, whatever the command said. It now writes into the
+  directory the command names, and into the working directory when the
+  command names none, like the real binary
 
 ## [0.2.5] - 2026-11-27
 

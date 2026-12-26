@@ -57,6 +57,7 @@ class YouTubeProvider(VideoProvider):
         self.cookie_path: str = config.get("cookie_path") or "/app/cookies/youtube.txt"
         self.retry_attempts: int = config.get("retry_attempts", 3)
         self.retry_backoff: list = config.get("retry_backoff", [2, 4, 8])
+        self.output_dir: str = config.get("output_dir") or "/app/downloads"
         self.cookie_service = cookie_service
 
         # Capture test mode at construction time (env var may not be visible in async context)
@@ -515,6 +516,10 @@ class YouTubeProvider(VideoProvider):
             self.cookie_path,
             "--print",
             "after_move:filepath",  # Print final file path
+            # Without --paths yt-dlp writes relative to the process working
+            # directory, not to the configured output directory (#127)
+            "--paths",
+            self.output_dir,
         ]
 
         # Format selection
@@ -679,10 +684,8 @@ class YouTubeProvider(VideoProvider):
         if self._test_mode:
             from app.testing.mock_ytdlp import MockYtdlpExecutor
 
-            # Get output_dir from provider config (passed from main.py)
-            output_dir = self.config.get("output_dir", "/app/downloads")
-            logger.info("test_mode_execute", cmd=cmd, output_dir=output_dir)
-            executor = MockYtdlpExecutor(output_dir=output_dir)
+            logger.info("test_mode_execute", cmd=cmd)
+            executor = MockYtdlpExecutor()
             result = await executor.execute(cmd, timeout)
             return subprocess.CompletedProcess(cmd, result.returncode, result.stdout, result.stderr)
 
