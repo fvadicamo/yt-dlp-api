@@ -1,6 +1,6 @@
 # yt-dlp-api Backlog
 
-**Updated**: 2026-12-24
+**Updated**: 2026-12-26
 **Format**: Single markdown file for tracking work items
 
 ---

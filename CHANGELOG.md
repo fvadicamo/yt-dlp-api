@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.6] - 2026-12-24
+## [0.2.6] - 2026-12-26
 
 Fix release. Downloads now land in the configured output directory (#127), the
 image ships a Node.js that yt-dlp accepts, so YouTube's JavaScript challenges

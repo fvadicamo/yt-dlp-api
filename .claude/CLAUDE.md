@@ -1,6 +1,6 @@
 # Claude Code Context - yt-dlp REST API
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-26
 **Branch**: `develop`
 **Current Task**: TECH-010 (release v0.2.6: tag, publish, answer #127) until its
 boxes in the backlog are ticked. Otherwise the backlog holds two demand-gated
@@ -249,7 +249,7 @@ git push origin --delete feature/<task-name>
 
 **Coverage**: 94% (gate: 90%, enforced in CI and pre-push) ✅
 **Tests Passing**: 920 tests ✅
-**Latest Release**: v0.2.6 (2026-12-24)
+**Latest Release**: v0.2.6 (2026-12-26)
 
 ### MVP Status: COMPLETE ✅
 
