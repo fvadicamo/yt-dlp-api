@@ -71,7 +71,7 @@ async def _check_ffmpeg() -> ComponentHealth:
 
 async def _check_nodejs() -> ComponentHealth:
     """Check Node.js availability and version."""
-    result = await check_nodejs(min_version=20)
+    result = await check_nodejs()
     if result.available:
         return ComponentHealth(status="healthy", version=result.version)
     return ComponentHealth(
@@ -251,7 +251,7 @@ async def health_check() -> JSONResponse:
     Verifies all system components:
     - yt-dlp availability and version
     - ffmpeg availability and version
-    - Node.js >= 20 availability
+    - Node.js >= 22 availability (the oldest yt-dlp accepts)
     - Cookie file status
     - Storage availability
     - YouTube connectivity (timeouts.health_check, default 10s)

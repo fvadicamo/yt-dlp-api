@@ -5,7 +5,7 @@ configuration validation to ensure the system is properly initialized
 before accepting requests.
 
 Implements requirements:
-- Req 10: JavaScript Challenge Resolution (Node.js >= 20)
+- Req 10: JavaScript Challenge Resolution (Node.js >= MIN_NODEJS_VERSION)
 - Req 21: Node.js Runtime Configuration (--js-runtimes flag)
 - Req 22: Output Directory Management
 - Req 23: Cookie Directory Management
@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import structlog
 
-from app.core.checks import check_ffmpeg, check_nodejs, check_ytdlp
+from app.core.checks import MIN_NODEJS_VERSION, check_ffmpeg, check_nodejs, check_ytdlp
 from app.core.config import Config
 
 logger = structlog.get_logger(__name__)
@@ -77,7 +77,7 @@ class StartupValidator:
     """Validates system components at startup.
 
     This class performs comprehensive startup validation:
-    - External binaries: yt-dlp, ffmpeg, Node.js >= 20
+    - External binaries: yt-dlp, ffmpeg, Node.js >= MIN_NODEJS_VERSION
     - Storage: output directory creation and write permissions
     - Cookies: file existence and format validation
     - yt-dlp configuration: Node.js runtime setup
@@ -87,7 +87,7 @@ class StartupValidator:
     """
 
     # Minimum Node.js version required for JavaScript challenge resolution
-    MIN_NODEJS_VERSION = 20
+    MIN_NODEJS_VERSION = MIN_NODEJS_VERSION
 
     # Components that must be available even in degraded mode
     # In test mode, ytdlp is not critical as we use mock executor
@@ -272,9 +272,9 @@ class StartupValidator:
         )
 
     async def check_nodejs(self) -> ComponentCheckResult:
-        """Check Node.js availability and version >= 20.
+        """Check Node.js availability and version >= MIN_NODEJS_VERSION.
 
-        This is a CRITICAL check - Node.js >= 20 is required for
+        This is a CRITICAL check - a Node.js that yt-dlp accepts is required for
         JavaScript challenge resolution (Req 10).
 
         Returns:

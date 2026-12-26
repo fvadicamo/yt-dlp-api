@@ -56,10 +56,11 @@ WORKDIR /app
 
 # Install runtime dependencies:
 # - ffmpeg: Audio/video processing
-# - nodejs: JavaScript runtime for yt-dlp challenge resolution (>= 20)
+# - nodejs: JavaScript runtime for yt-dlp challenge resolution. yt-dlp
+#   refuses a Node.js older than 22 and then solves no challenge at all
 # - curl: Health check
 # - tini: PID 1 that reaps orphaned processes (see ENTRYPOINT)
-# Node.js 20+ from NodeSource
+# Node.js 24 (LTS until April 2028) from NodeSource
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     curl \
@@ -68,7 +69,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
-    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main" | tee /etc/apt/sources.list.d/nodesource.list \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" | tee /etc/apt/sources.list.d/nodesource.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends nodejs \
     && apt-get clean \
