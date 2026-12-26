@@ -22,6 +22,7 @@ import structlog
 
 from app.core.checks import MIN_NODEJS_VERSION, check_ffmpeg, check_nodejs, check_ytdlp
 from app.core.config import Config
+from app.utils.environment import ytdlp_config_file
 
 logger = structlog.get_logger(__name__)
 
@@ -478,18 +479,11 @@ class StartupValidator:
         Creates or updates the yt-dlp configuration file to include
         the --js-runtimes node flag (Req 21).
         """
-        # Determine config file location
-        xdg_config = os.environ.get("XDG_CONFIG_HOME", "")
-        if xdg_config:
-            config_dir = Path(xdg_config) / "yt-dlp"
-        else:
-            config_dir = Path.home() / ".config" / "yt-dlp"
-
-        config_file = config_dir / "config"
+        config_file = ytdlp_config_file()
 
         try:
             # Create directory if it doesn't exist
-            config_dir.mkdir(parents=True, exist_ok=True)
+            config_file.parent.mkdir(parents=True, exist_ok=True)
 
             # Read existing config
             existing_content = ""
