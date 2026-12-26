@@ -130,6 +130,20 @@ class TestHealthEndpoints:
         data = response.json()
         assert data["status"] == "alive"
 
+    @pytest.mark.asyncio
+    async def test_health_reports_a_node_ytdlp_refuses_as_unhealthy(self) -> None:
+        """/health must not call healthy a Node.js that yt-dlp will not use."""
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_proc = AsyncMock()
+            mock_proc.returncode = 0
+            mock_proc.communicate = AsyncMock(return_value=(b"v20.20.2", b""))
+            mock_subprocess.return_value = mock_proc
+
+            result = await health._check_nodejs()
+
+            assert result.status == "unhealthy"
+            assert result.version == "v20.20.2"
+
     @patch("app.api.health._check_ytdlp")
     @patch("app.api.health._check_ffmpeg")
     @patch("app.api.health._check_nodejs")

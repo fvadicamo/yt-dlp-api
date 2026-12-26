@@ -1,6 +1,6 @@
 [project]
 name = "ytdlp-api"
-version = "0.2.5"
+version = "0.2.6"
 description = "REST API backend for yt-dlp video downloads and metadata extraction"
 authors = [
     {name = "Francesco Vadicamo"}
@@ -10,10 +10,10 @@ requires-python = ">=3.11"
 license = {text = "MIT"}
 # Keep in sync with requirements.txt (canonical source used by Docker and CI)
 dependencies = [
-    "fastapi==0.139.2",
+    "fastapi==0.141.1",
     # Transitive through fastapi, which declares no upper bound: see requirements.txt
     "starlette==1.4.0",
-    "uvicorn[standard]==0.51.0",
+    "uvicorn[standard]==0.52.1",
     "pydantic==2.13.4",
     "pydantic-settings==2.14.2",
     "structlog==26.1.0",
@@ -32,13 +32,13 @@ dev = [
     "pytest-mock==3.15.1",
     "pytest-cov==7.1.0",
     # Code formatting
-    "black==26.5.1",
+    "black==26.10.1",
     "isort==5.13.2",
     # Linting
     "flake8==7.3.0",
     "flake8-bugbear==25.11.29",
     "flake8-comprehensions==3.17.0",
-    "flake8-simplify==0.22.0",
+    "flake8-simplify==0.30.0",
     "flake8-docstrings==1.7.0",
     "pep8-naming==0.15.1",
     # Type checking
@@ -49,7 +49,7 @@ dev = [
     # Security
     "bandit==1.9.4",
     # Pre-commit
-    "pre-commit==4.6.0",
+    "pre-commit==4.6.1",
 ]
 
 [project.urls]

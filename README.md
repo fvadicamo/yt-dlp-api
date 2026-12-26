@@ -146,7 +146,7 @@ flowchart LR
     A --> V[Validation\nURL / format / template]
     A --> Q[Job queue\npriority + concurrency]
     Q --> W[Download worker\nretries + backoff]
-    W --> Y[yt-dlp subprocess\nffmpeg / Node.js 20]
+    W --> Y[yt-dlp subprocess\nffmpeg / Node.js 24]
     Y --> S[(Storage\ncleanup scheduler)]
     W -->|job.completed / job.failed| WH[Webhook delivery\nHMAC + allowlist]
     A --> M[Prometheus /metrics]
@@ -265,7 +265,7 @@ make check   # format, lint, types, security, tests
 ## System requirements
 
 - Python 3.11+ (local development)
-- Docker (recommended for deployment; image ships ffmpeg and Node.js 20)
+- Docker (recommended for deployment; image ships ffmpeg and Node.js 24)
 - 1 GB RAM / 2 CPU minimum, see [DEPLOYMENT.md](DEPLOYMENT.md) for sizing tiers
 
 ## Legal note

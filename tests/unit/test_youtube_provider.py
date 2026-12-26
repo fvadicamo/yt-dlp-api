@@ -673,6 +673,28 @@ class TestDownload:
             assert "en" in call_args
 
     @pytest.mark.asyncio
+    async def test_download_passes_configured_output_dir(self, mock_cookie_service):
+        """The configured output directory reaches yt-dlp as --paths (#127)."""
+        provider = YouTubeProvider(
+            {"cookie_path": "/app/cookies/youtube.txt", "output_dir": "/data/out"},
+            mock_cookie_service,
+        )
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_process = AsyncMock()
+            mock_process.returncode = 0
+            mock_process.communicate = AsyncMock(return_value=(b"/data/out/video.mp4", b""))
+            mock_subprocess.return_value = mock_process
+
+            with patch("pathlib.Path.stat") as mock_stat:
+                mock_stat.return_value = MagicMock(st_size=1024)
+
+                await provider.download("https://youtube.com/watch?v=test")
+
+            call_args = mock_subprocess.call_args[0]
+            assert "--paths" in call_args
+            assert call_args[call_args.index("--paths") + 1] == "/data/out"
+
+    @pytest.mark.asyncio
     async def test_download_invalid_url(self, youtube_provider):
         """Test download raises InvalidURLError for invalid URL."""
         with pytest.raises(InvalidURLError):

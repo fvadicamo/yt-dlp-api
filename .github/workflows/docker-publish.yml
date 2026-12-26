@@ -32,13 +32,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Refresh yt-dlp pin (weekly/manual builds only)
         if: github.event_name != 'push'
         run: |
           LATEST=$(curl -fsSL https://pypi.org/pypi/yt-dlp/json | python3 -c "import sys,json; print(json.load(sys.stdin)['info']['version'])")
-          # Preserve the extras suffix (e.g. yt-dlp[default,curl-cffi]==X)
+          # Preserve the extras suffix (e.g. yt-dlp[default,curl-cffi]==X).
+          # yt-dlp-ejs needs no rewrite: the `default` extra pins the version
+          # that matches each yt-dlp release, so it follows this line.
           sed -E -i "s/^yt-dlp(\[[^]]*\])?==.*/yt-dlp\1==${LATEST}/" requirements-ytdlp.txt
           echo "Weekly build with yt-dlp ${LATEST}"
           cat requirements-ytdlp.txt
@@ -79,7 +81,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build amd64 image for smoke test
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
@@ -93,7 +95,7 @@ jobs:
         run: bash scripts/docker_smoke.sh ytdlp-api:smoke
 
       - name: Build and push multi-arch image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64

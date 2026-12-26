@@ -1,13 +1,16 @@
 # Claude Code Context - yt-dlp REST API
 
-**Last Updated**: 2026-08-05
+**Last Updated**: 2026-12-26
 **Branch**: `develop`
-**Current Task**: none open. Production readiness waves all closed; the backlog
-holds two demand-gated items (TECH-007 adoption, FEAT-004 external STT contract)
-plus DEBT-004 (type gates outside CI), DEBT-007 (TestClient on httpx2) and
-DEBT-008 (unicode traversal coverage)
+**Current Task**: TECH-010 (release v0.2.6: tag, publish, answer #127) until its
+boxes in the backlog are ticked. Otherwise the backlog holds two demand-gated
+items (TECH-007 adoption, FEAT-004 external STT contract) plus TECH-009 (a
+failed weekly publish tells nobody), DEBT-004 (gates outside CI), DEBT-007
+(TestClient on httpx2), DEBT-008 (unicode traversal coverage), DEBT-009
+(curl_cffi pin against the weekly refresh), DEBT-010 (cleanup skips
+subdirectories and dot-files) and DEBT-011 (mock ignores the output template)
 **Repo**: https://github.com/fvadicamo/yt-dlp-api
-**Latest Release**: v0.2.5 - Container zombie fix
+**Latest Release**: v0.2.6 - Output directory and weekly build fix
 
 @../.s2s/CONTEXT.md
 
@@ -245,8 +248,8 @@ git push origin --delete feature/<task-name>
 ## 📊 Project Status
 
 **Coverage**: 94% (gate: 90%, enforced in CI and pre-push) ✅
-**Tests Passing**: 911 tests ✅
-**Latest Release**: v0.2.5 (2026-11-27)
+**Tests Passing**: 920 tests ✅
+**Latest Release**: v0.2.6 (2026-12-26)
 
 ### MVP Status: COMPLETE ✅
 
@@ -375,6 +378,39 @@ turned every owning test red. Trusting the report would have meant "fixing"
 five working tests. The greppable half of the scan is
 `grep -rnE "^\s*assert .*\bor\b" tests/`; the non-greppable half needs the same
 deliberate break as the sites themselves.
+
+### Maintenance pass 2026-12-24 (release v0.2.6)
+
+Three bugs, none visible to the suite: downloads ignored
+`APP_STORAGE_OUTPUT_DIR` (#127, BUG-007), the weekly image build had been
+failing for three Mondays (BUG-008), and the image shipped a Node.js that
+yt-dlp refuses (BUG-009, found by the independent review of the first two).
+Details in the backlog.
+
+- **The mock executor must take its inputs from the command, never from its
+  own configuration.** It used to write downloads into a directory handed to
+  its constructor, so a command with no destination looked correct in test
+  mode. Any new yt-dlp flag the provider relies on gets the same treatment:
+  the mock reads it from the argv, and a test fails when the argv lacks it.
+- **Do not pin a package that yt-dlp already pins exactly.** `yt-dlp-ejs`
+  arrives through the `default` extra with `==`. A second line can only
+  disagree with it, and the weekly refresh rewrites the yt-dlp line alone.
+  `curl_cffi` is the remaining case (a range upstream, so our pin is real):
+  take its version from yt-dlp's `pin-curl-cffi` extra, see DEBT-009.
+- **The Node.js in the image must be one yt-dlp accepts, and only yt-dlp
+  knows which.** Its minimum moves with its releases, and below it yt-dlp
+  solves no challenge while `/health` stays green. The smoke test asks yt-dlp
+  (`yt-dlp --ignore-config --js-runtimes node -v`, line `JS runtimes:`): when
+  that check goes red, raise the Node major in the `Dockerfile` and
+  `MIN_NODEJS_VERSION` in `app/core/checks.py`, do not relax the check.
+- **A real-YouTube pass with anonymous cookies does not cover logged-in
+  cookies.** yt-dlp picks different clients for the two, and the anonymous
+  ones survive a missing JS runtime. Read `yt-dlp -v` inside the image for
+  `unsupported` and `No supported JavaScript runtime` as well.
+- **Look at the scheduled runs, not only at the PR checks**:
+  `gh run list --workflow docker-publish.yml --limit 5`. A failed weekly
+  publish notifies nobody (TECH-009) and a deployment following `weekly` keeps
+  reporting healthy on the old image.
 
 ---
 

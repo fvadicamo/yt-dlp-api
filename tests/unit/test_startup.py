@@ -227,6 +227,26 @@ class TestCheckNodejs:
             assert result.error is None
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "version,available",
+        [(b"v20.20.2", False), (b"v21.7.3", False), (b"v22.0.0", True), (b"v24.24.0", True)],
+    )
+    async def test_default_minimum_is_the_one_ytdlp_accepts(
+        self, version: bytes, available: bool
+    ) -> None:
+        """Without an explicit minimum, a Node.js that yt-dlp refuses is refused."""
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_proc = AsyncMock()
+            mock_proc.returncode = 0
+            mock_proc.communicate = AsyncMock(return_value=(version, b""))
+            mock_subprocess.return_value = mock_proc
+
+            result = await check_nodejs()
+
+            assert result.available is available
+            assert StartupValidator.MIN_NODEJS_VERSION == 22
+
+    @pytest.mark.asyncio
     async def test_nodejs_version_too_old(self) -> None:
         """Test Node.js check with version < 20."""
         with patch("asyncio.create_subprocess_exec") as mock_subprocess:
@@ -329,6 +349,23 @@ class TestStartupValidatorChecks:
             assert result.passed is True
             assert result.critical is True
             assert result.version == "v20.10.0"
+
+    @pytest.mark.asyncio
+    async def test_check_nodejs_refuses_a_node_ytdlp_refuses(
+        self, validator: StartupValidator
+    ) -> None:
+        """The startup check itself, not a mock of it, turns Node.js 20 down."""
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_proc = AsyncMock()
+            mock_proc.returncode = 0
+            mock_proc.communicate = AsyncMock(return_value=(b"v20.20.2", b""))
+            mock_subprocess.return_value = mock_proc
+
+            result = await validator.check_nodejs()
+
+            assert result.passed is False
+            assert result.critical is True
+            assert result.message is not None and "22" in result.message
 
     @pytest.mark.asyncio
     async def test_check_nodejs_version_too_old(self, validator: StartupValidator) -> None:
