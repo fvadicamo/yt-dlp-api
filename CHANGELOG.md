@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-26
+
+The API key is now required everywhere the documentation says so. Upgrading is
+recommended for all deployments.
+
+### Security
+
+- `/api/v1/admin/validate-cookie` and `/api/v1/admin/reload-cookie` answered
+  requests without an API key, in every earlier version. Anyone who could reach
+  the service could start yt-dlp processes without a rate limit, and read the
+  state and the path of the cookie file, not its content. They now answer 401
+- With no API key configured the service started and accepted any non-empty
+  `X-API-Key`. It now stops at startup with an error, also when the list holds
+  only blank strings. `APP_SECURITY_ALLOW_DEGRADED_START=true` still starts it
+  without a key, for local testing
+
+### Changed
+
+- The service does not start if the output directory contains the yt-dlp
+  configuration file of the service user, for example when it is the home
+  directory: a download could create that file. Use a subdirectory
+
 ## [0.2.8] - 2026-12-26
 
 Completes the hardening of 0.2.7. Upgrading is recommended for all deployments.
@@ -537,7 +559,8 @@ Initial MVP release of yt-dlp REST API.
 - Trivy security scan passed (0 critical vulnerabilities)
 - Fixed CVE-2024-47874 (DoS vulnerability in starlette) by upgrading FastAPI to 0.115.6
 
-[Unreleased]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.8...HEAD
+[Unreleased]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.9...HEAD
+[0.2.9]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.5...v0.2.6

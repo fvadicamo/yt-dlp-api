@@ -11,7 +11,7 @@
 #   2. Set API_KEY environment variable or create .env file
 #
 # Example .env file:
-#   API_KEY=your-secure-api-key-here
+#   API_KEY=["your-secure-api-key-here"]
 
 services:
   ytdlp-api:

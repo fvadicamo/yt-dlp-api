@@ -10,7 +10,7 @@ Note: These tests use mocks for external dependencies (yt-dlp, ffmpeg, Node.js)
 to avoid requiring actual binary dependencies.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -689,6 +689,59 @@ class TestApplicationLifecycle:
         assert "REST API for video downloads" in API_DESCRIPTION
         assert "Error Codes" in API_DESCRIPTION
         assert "Authentication" in API_DESCRIPTION
+
+    @pytest.mark.parametrize(
+        "api_keys,degraded,error",
+        [
+            (None, "false", "At least one API key must be configured"),
+            ("[]", "false", "At least one API key must be configured"),
+            ('[""]', "false", "At least one API key must be configured"),
+            ('["key"]', "false", "validation reached"),
+            (None, "true", "validation reached"),
+        ],
+    )
+    def test_startup_requires_api_key(
+        self, monkeypatch: pytest.MonkeyPatch, api_keys: Optional[str], degraded: str, error: str
+    ) -> None:
+        """Test the service does not start without an API key, unless told to."""
+        from app.main import create_app
+
+        if api_keys is not None:
+            monkeypatch.setenv("APP_SECURITY_API_KEYS", api_keys)
+        monkeypatch.setenv("APP_SECURITY_ALLOW_DEGRADED_START", degraded)
+
+        # The next startup step, so that the test needs no external program
+        with (
+            patch(
+                "app.main.StartupValidator.validate_all",
+                AsyncMock(side_effect=RuntimeError("validation reached")),
+            ),
+            pytest.raises((ValueError, RuntimeError), match=error),
+            TestClient(create_app()),
+        ):
+            pass
+
+    def test_every_other_endpoint_requires_api_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Test only the monitoring endpoints answer without a valid API key."""
+        from app.main import create_app
+        from app.middleware import auth
+
+        monkeypatch.setattr(auth, "_auth_instance", auth.APIKeyAuth(["key"]))
+        app = create_app()
+        client = TestClient(app, raise_server_exceptions=False)
+        public = {"/health", "/liveness", "/readiness", "/metrics"}
+        protected = [
+            (method, path)
+            for path, methods in app.openapi()["paths"].items()
+            for method in methods
+            if path not in public
+        ]
+
+        assert ("post", "/api/v1/admin/reload-cookie") in protected
+        for method, path in protected:
+            for headers in ({}, {"X-API-Key": "wrong"}):
+                response = client.request(method, path, headers=headers)
+                assert response.status_code == 401, (method, path, headers)
 
     def test_openapi_schema_includes_metadata(self, test_app: FastAPI) -> None:
         """Test that OpenAPI schema includes proper metadata."""
