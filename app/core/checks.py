@@ -14,6 +14,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from app.utils.environment import subprocess_env
+
 
 @dataclass
 class CheckResult:
@@ -61,6 +63,7 @@ async def _run_binary_check(
             *command,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            env=subprocess_env(),
         )
         stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
 

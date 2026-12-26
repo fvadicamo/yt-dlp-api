@@ -100,24 +100,6 @@ class TestPathTraversalPrevention:
         sanitized = processor.sanitize_filename(malicious)
         assert "\x00" not in sanitized
 
-    # Unicode normalization attacks
-    @pytest.mark.parametrize(
-        "unicode_attack",
-        [
-            ".\u002e/",  # Period + Unicode period
-            "\u002e\u002e/",  # Two Unicode periods
-            "．．/",  # Fullwidth periods
-            "。。/",  # CJK periods
-        ],
-    )
-    def test_unicode_normalization_attacks(self, processor: TemplateProcessor, unicode_attack: str):
-        """Test that Unicode normalization attacks are handled."""
-        result = processor.validate_template(unicode_attack)
-        # Should either be rejected or the path traversal neutralized
-        if result.is_valid:
-            assert result.processed_path is not None
-            assert ".." not in result.processed_path
-
     # Long path traversal
     def test_very_long_traversal_sequence(self, processor: TemplateProcessor):
         """Test that extremely long path traversal sequences are caught."""

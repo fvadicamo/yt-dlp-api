@@ -205,6 +205,84 @@ class TestValidateTemplate(TestTemplateProcessor):
         assert result.error_message is not None
         assert "absolute" in result.error_message.lower()
 
+    @pytest.mark.parametrize(
+        "template",
+        [
+            "~/x.%(ext)s",
+            "$HOME/x.%(ext)s",
+            "a-$VARIABLE.%(ext)s",
+            "a${HOME}.%(ext)s",
+            " ~/x.%(ext)s",
+            "-",
+            "subtitle:/tmp/x.%(ext)s",
+            "subtitle,infojson:/tmp/x.%(ext)s",
+            "a\nb.%(ext)s",
+            "%(nope|..)s/x.%(ext)s",
+            ".%(nope|.)s/x.%(ext)s",
+            "%(title).2s/x.%(ext)s",
+            "%(title).0s/tmp/x.%(ext)s",
+            "%(title)s%(id)s/x.%(ext)s",
+            "a/%(nope|..)s/%(nope|..)s/x.%(ext)s",
+            "%(id&..|)s/x.%(ext)s",
+            "%(id&{.__class__}|)s.%(ext)s",
+            "%()j.%(ext)s",
+            "%(cookies)s.%(ext)s",
+            "%(title,http_headers)s.%(ext)s",
+            "%(requested_downloads)s.%(ext)s",
+            "%(fragments)s.%(ext)s",
+            "%(downloader_options)s.%(ext)s",
+            "%(formats.0.url)s.%(ext)s",
+            "%(title/)s.%(ext)s",
+            "%s.%(ext)s",
+            "100% %(title)s.%(ext)s",
+            "%(nope|)ls/tmp/x.%(ext)s",
+            "%(title)ls/x.%(ext)s",
+            "%%(a)s%(.cookies)s.%(ext)s",
+            "%(nope,.:).100j.%(ext)s",
+            "%(title&{} - |)s.%(ext)s",
+            "%(upload_date>..)s/x.%(ext)s",
+            ".%(nope|)s /x.%(ext)s",
+            "%(title).2s",
+            "%(id.0)s.%(ext)s",
+            "%(title)j.%(ext)s",
+            "%(title)l.%(ext)s",
+            "%(upload_date>%H/%M)s.%(ext)s",
+            "%(title|a/b)s.%(ext)s",
+            "%(nope|\n_..)s/x.%(ext)s",
+            "%(nope|a\n)s.%(ext)s",
+            "%(title|%)s.%(ext)s",
+            "-%(title)s",
+        ],
+    )
+    def test_ytdlp_expansion_rejected(self, processor: TemplateProcessor, template: str):
+        """Test that template syntax reaching outside the output is rejected."""
+        result = processor.validate_template(template)
+        assert result.is_valid is False
+        assert result.error_message
+        assert result.processed_path is None
+
+    @pytest.mark.parametrize(
+        "template",
+        [
+            "custom/%(id)s.%(ext)s",
+            "by %(uploader|unknown)s/%(title).100B.%(ext)s",
+            "%(upload_date>%Y-%m)s %(title,id)s.%(ext)s",
+            "%(channel)s/%(playlist_index)03d - %(title)s.%(ext)s",
+            "100%% %(title)s.%(ext)s",
+            "My talk: %(title)s.%(ext)s",
+            "%(upload_date>%Y)s/%(uploader,channel|Città)s/%(playlist_index)03d/%(title)s.%(ext)s",
+            "%(id)s",
+        ],
+    )
+    def test_ytdlp_field_syntax_accepted(self, processor: TemplateProcessor, template: str):
+        """Test that the ordinary field syntax of yt-dlp keeps working."""
+        assert processor.validate_template(template).is_valid is True
+
+    def test_bare_fields(self, processor: TemplateProcessor):
+        """Test that only fields standing alone as a directory or name are listed."""
+        template = "%(uploader)s/by %(channel)s/%(id)s/%(title)s.%(ext)s"
+        assert processor.bare_fields(template) == ["uploader", "id"]
+
     def test_absolute_path_with_traversal_rejected(self, processor: TemplateProcessor):
         """Test that absolute paths with traversal are rejected."""
         # This is caught as path traversal first
@@ -476,24 +554,11 @@ class TestSecurityEdgeCases:
         """Create a template processor instance."""
         return TemplateProcessor(output_dir="/app/downloads")
 
-    def test_unicode_path_traversal(self, processor: TemplateProcessor):
-        """Test Unicode-encoded path traversal attempts."""
-        # Various Unicode representations of ".."
-        test_cases = [
-            ".\u002e/etc/passwd",  # Period + Unicode period
-            "\u002e\u002e/etc/passwd",  # Two Unicode periods
-        ]
-
-        for template in test_cases:
-            result = processor.validate_template(template)
-            # Should either be rejected or sanitized
-            if result.is_valid:
-                assert result.processed_path is not None
-                assert ".." not in result.processed_path
-            else:
-                # A rejection must say why and must not hand back a usable path
-                assert result.error_message is not None
-                assert result.processed_path is None
+    @pytest.mark.parametrize("dots", ["\uff0e\uff0e", "\u2024\u2024", "\ufe52\ufe52"])
+    def test_unicode_dots_kept_as_a_name(self, processor: TemplateProcessor, dots: str):
+        """Unicode forms of ".." name a directory (see test_output_containment.py)."""
+        result = processor.validate_template(f"{dots}/x.%(ext)s")
+        assert result.processed_path == f"{dots}/x.%(ext)s"
 
     def test_url_encoded_in_filename(self, processor: TemplateProcessor):
         """Test that URL-encoded characters in filename are handled."""
