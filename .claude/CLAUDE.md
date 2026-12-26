@@ -10,7 +10,7 @@ refresh), DEBT-010 (cleanup skips subdirectories and dot-files), DEBT-011 (mock
 ignores the output template) and DEBT-012 (containment unchecked against a newer
 yt-dlp)
 **Repo**: https://github.com/fvadicamo/yt-dlp-api
-**Latest Release**: v0.2.7 - Output template hardening
+**Latest Release**: v0.2.8 - yt-dlp configuration hardening
 
 @../.s2s/CONTEXT.md
 
@@ -248,8 +248,8 @@ git push origin --delete feature/<task-name>
 ## 📊 Project Status
 
 **Coverage**: 94% (gate: 90%, enforced in CI and pre-push) ✅
-**Tests Passing**: 1000 tests ✅
-**Latest Release**: v0.2.7 (2026-12-26)
+**Tests Passing**: 1003 tests ✅
+**Latest Release**: v0.2.8 (2026-12-26)
 
 ### MVP Status: COMPLETE ✅
 
@@ -412,14 +412,17 @@ Details in the backlog.
   publish notifies nobody (TECH-009) and a deployment following `weekly` keeps
   reporting healthy on the old image.
 
-### Security release 2026-12-26 (v0.2.7)
+### Security releases 2026-12-26 (v0.2.7, v0.2.8)
 
-BUG-010, output templates. Two rules for the next change in that area:
+BUG-010, output templates. Three rules for the next change in that area:
 
 - **Validate a foreign language with an allowlist, never by searching for bad
   strings.** yt-dlp reads more syntax than its README shows. If a legitimate
   template is refused, extend the grammar in `app/core/template.py` and rerun
   `tests/unit/test_output_containment.py`, which uses the real yt-dlp.
+- **Start every yt-dlp command with `ytdlp_command()`.** Without
+  `--ignore-config` yt-dlp takes options from a `yt-dlp.conf` in the output
+  directory, and a file there can have any name.
 - **Metadata is input too.** The title and the channel are chosen by whoever
   uploads the video, and yt-dlp cleans them less than one expects.
 

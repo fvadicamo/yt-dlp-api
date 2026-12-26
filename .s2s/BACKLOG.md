@@ -267,6 +267,9 @@ refuses the rest, the provider replaces field values that are not usable as a
 name, yt-dlp does not receive the `APP_*` variables, and a file outside the
 output directory fails the job.
 
+v0.2.8 completes it: yt-dlp no longer reads a configuration file from the output
+directory, where a download could have that name.
+
 The first two versions of this fix looked right, passed their tests and were
 both bypassed by an independent review that ran the real yt-dlp.
 

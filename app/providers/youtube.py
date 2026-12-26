@@ -21,7 +21,7 @@ from app.providers.exceptions import (
     VideoUnavailableError,
 )
 from app.utils.cookies import exec_cookie_copy
-from app.utils.environment import subprocess_env
+from app.utils.environment import subprocess_env, ytdlp_command
 from app.utils.transcript import parse_vtt
 
 logger = structlog.get_logger(__name__)
@@ -157,7 +157,7 @@ class YouTubeProvider(VideoProvider):
 
         # Build yt-dlp command
         cmd = [
-            "yt-dlp",
+            *ytdlp_command(),
             "--dump-json",
             "--no-download",
             "--cookies",
@@ -421,7 +421,7 @@ class YouTubeProvider(VideoProvider):
             for attempt_source in attempts:
                 subs_flag = "--write-subs" if attempt_source == "manual" else "--write-auto-subs"
                 cmd = [
-                    "yt-dlp",
+                    *ytdlp_command(),
                     "--skip-download",
                     subs_flag,
                     "--sub-langs",
@@ -515,7 +515,7 @@ class YouTubeProvider(VideoProvider):
 
         # Build yt-dlp command
         cmd = [
-            "yt-dlp",
+            *ytdlp_command(),
             "--cookies",
             self.cookie_path,
             "--print",
