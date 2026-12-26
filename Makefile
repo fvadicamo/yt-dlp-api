@@ -13,7 +13,7 @@ install-dev:  ## Install development dependencies
 	pip install -r requirements-dev.txt
 
 setup:  ## Complete development setup (install deps + pre-commit)
-	pip install -e ".[dev]"
+	pip install -e ".[dev]" -r requirements-ytdlp.txt
 	pre-commit install
 	pre-commit install --hook-type pre-push
 	@echo "✓ Development environment ready!"

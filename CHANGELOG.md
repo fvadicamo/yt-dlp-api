@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-26
+
+Security release for every earlier version. Upgrading is recommended for all
+deployments. If you gave API keys to clients you do not fully trust, after
+upgrading rotate the API keys, the webhook secret and any other secret passed to
+the service as an environment variable.
+
+### Security
+
+- A client with a valid API key could use the `output_template` of a download
+  request to write files outside the output directory and to read settings of
+  the service, API keys included. Templates are now limited to the syntax
+  listed in `CONFIGURATION.md`, and anything else is refused with
+  `INVALID_TEMPLATE`
+- yt-dlp no longer receives the `APP_*` environment variables
+- A download that ends up outside the output directory fails, and its path is
+  not returned
+
+### Changed
+
+- Templates that use the less common yt-dlp syntax are refused, for example
+  `%(series&{} - |)s`, a text such as `Live:` at the start, or a file name
+  of several fields separated only by dots, dashes or spaces, without
+  `.%(ext)s`. See `CONFIGURATION.md`
+- `SECURITY.md` names 0.2.x as the supported series
+
+### Fixed
+
+- An empty `APP_STORAGE_OUTPUT_DIR`, or one starting with `~`, meant one
+  directory for the downloads and another for the automatic cleanup. An empty
+  value now means the default, and `~` is not expanded
+
 ## [0.2.6] - 2026-12-26
 
 Fix release. Downloads now land in the configured output directory (#127), the
@@ -487,7 +519,8 @@ Initial MVP release of yt-dlp REST API.
 - Trivy security scan passed (0 critical vulnerabilities)
 - Fixed CVE-2024-47874 (DoS vulnerability in starlette) by upgrading FastAPI to 0.115.6
 
-[Unreleased]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.7...HEAD
+[0.2.7]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/fvadicamo/yt-dlp-api/compare/v0.2.3...v0.2.4

@@ -8,7 +8,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, FrozenSet, Optional
+from typing import Dict, FrozenSet, List, Optional
 
 import structlog
 
@@ -39,6 +39,23 @@ class TemplateProcessor:
         r"\.\.\\",  # Windows parent directory
         r"^\.\.$",  # Just ".."
     ]
+
+    # The accepted part of the yt-dlp template language: a field is a list of
+    # metadata names, an optional date format, an optional default and a plain
+    # conversion. Everything else is refused, because yt-dlp reads more than it
+    # seems ("%(x)ls" is one field, "%(.{a,b})j" dumps metadata)
+    FIELD_PATTERN = re.compile(
+        r"%\((?P<names>[a-z][a-z_]*(?:,[a-z][a-z_]*)*)"
+        r"(?:>(?P<date>[a-zA-Z0-9 _.%-]+))?"
+        r"(?:\|(?P<default>[^%$()/\\&|{}\x00-\x1f]*))?\)"
+        r"(?P<conversion>\d*(?:\.\d+)?[sdfBSUD])"
+    )
+    TEMPLATE_PATTERN = re.compile(
+        rf"(?:[^%$\x00-\x1f]|%%|{re.sub('P<[a-z]+>', ':', FIELD_PATTERN.pattern)})*"
+    )
+
+    # Fields that carry request data instead of video metadata
+    PRIVATE_FIELD_PATTERN = re.compile(r"cookies|headers|formats|fragments|requested|options")
 
     # Default output template (yt-dlp style)
     DEFAULT_TEMPLATE = "%(title)s-%(id)s.%(ext)s"
@@ -202,7 +219,86 @@ class TemplateProcessor:
                 is_valid=False, error_message="Template contains invalid characters"
             )
 
+        error = self._check_ytdlp_syntax(template)
+        if error:
+            logger.warning("Unsafe output template", template=template, reason=error)
+            return TemplateResult(is_valid=False, error_message=error)
+
         return TemplateResult(is_valid=True, processed_path=template)
+
+    def _check_ytdlp_syntax(self, template: str) -> Optional[str]:
+        """
+        Refuse yt-dlp syntax that reaches outside the output directory.
+
+        The same goes for syntax that exposes more than the video metadata.
+
+        Args:
+            template: Stripped output template
+
+        Returns:
+            Error message, or None if the template is safe
+        """
+        if not self.TEMPLATE_PATTERN.fullmatch(template):
+            return "Template contains unsupported syntax or invalid characters"
+
+        # yt-dlp expands a leading ~ and reads "subtitle:PATH" as the path of
+        # another file type
+        if re.match(r"~|[\w,-]*:", template):
+            return "Template cannot start with '~' or a 'type:' prefix"
+
+        fields = self.FIELD_PATTERN.finditer(template)
+        if any(self.PRIVATE_FIELD_PATTERN.search(field["names"]) for field in fields):
+            return "Template uses a field that is not available"
+
+        # yt-dlp writes to stdout when the whole path is "-"
+        *directories, name = template.split("/")
+        if not (
+            all(self._is_safe_component(directory, ". ") for directory in directories)
+            and ("%(ext)s" in name or self._is_safe_component(name, ". -"))
+        ):
+            return (
+                "Each directory in the template must be a plain field such as %(uploader)s "
+                "or contain a character other than dots and spaces, and the file name "
+                "must end with .%(ext)s or follow the same rule"
+            )
+
+        return None
+
+    def _is_safe_component(self, component: str, ignored: str) -> bool:
+        """
+        Check that a part of the path cannot become empty, ".." or "-".
+
+        Args:
+            component: Part of the template between slashes
+            ignored: Literal characters that do not make the component safe
+
+        Returns:
+            True if it has any other literal character, or is a single field
+            that is not truncated, with a date format or default that cannot be
+            dangerous. The provider replaces dangerous values (see bare_fields)
+        """
+        if self.FIELD_PATTERN.sub("", component).strip(ignored):
+            return True
+        field = self.FIELD_PATTERN.fullmatch(component)
+        return (
+            field is not None
+            and re.fullmatch(r"\d*[sd]", field["conversion"]) is not None
+            and (field["date"] is None or re.search(r"%[Ymd]", field["date"]) is not None)
+            and (field["default"] is None or re.search(r"\w", field["default"]) is not None)
+        )
+
+    def bare_fields(self, template: str) -> List[str]:
+        """
+        List the metadata names that make up a whole directory or file name.
+
+        Args:
+            template: Validated output template
+
+        Returns:
+            Names, e.g. ["uploader"] for "%(uploader)s/%(title)s.%(ext)s"
+        """
+        matches = map(self.FIELD_PATTERN.fullmatch, template.split("/"))
+        return [name for match in matches if match for name in match["names"].split(",")]
 
     def validate_output_path(self, path: str) -> TemplateResult:
         """

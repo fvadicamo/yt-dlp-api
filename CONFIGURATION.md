@@ -155,6 +155,29 @@ templates:
 
 See [yt-dlp output template](https://github.com/yt-dlp/yt-dlp#output-template) for full list.
 
+The `output_template` of a download request accepts a subset of that syntax, so
+that a file cannot leave the output directory:
+
+- fields such as `%(title)s`, `%(title,id)s`, `%(uploader|unknown)s`,
+  `%(upload_date>%Y)s`, `%(playlist_index)03d` and `%(title).100B`: one or more
+  metadata names, then an optional date format, then an optional default
+- directories made of one plain field (`%(uploader)s/`, `%(upload_date>%Y)s/`)
+  or containing a character other than dots and spaces (`by %(uploader)s/`)
+- a file name that ends with `.%(ext)s`, or is one plain field, or contains a
+  character other than dots, dashes and spaces
+- `%%` for a percent sign
+
+A plain field has an `s` or `d` conversion without truncation. Its date format,
+if any, includes `%Y`, `%m` or `%d`, and its default, if any, a letter or digit.
+A directory or file name made of one field becomes `_` when its value is empty
+or only has dots, dashes, underscores and blanks.
+
+Everything else is refused with `INVALID_TEMPLATE`, in particular absolute
+paths, `..`, `$`, a leading `~`, a `word:` prefix, conversions other than `s`,
+`d`, `f`, `B`, `S`, `U` and `D`, and, inside the parentheses, `&`, `/`, a `.` or
+arithmetic on the field name, and the names of fields that carry request data
+(such as `cookies`, `http_headers` and `formats`).
+
 ### Providers Configuration
 
 Video provider settings.

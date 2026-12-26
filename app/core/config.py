@@ -66,6 +66,11 @@ class StorageConfig(BaseConfigSection):
 
     model_config = SettingsConfigDict(env_prefix="APP_STORAGE_")
 
+    @field_validator("output_dir")
+    @classmethod
+    def default_empty_output_dir(cls, v: str) -> str:
+        return v or "/app/downloads"
+
     @field_validator("cleanup_threshold")
     @classmethod
     def validate_threshold(cls, v: int) -> int:

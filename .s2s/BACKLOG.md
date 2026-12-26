@@ -106,6 +106,34 @@ extra (0.17.0 for 2026.12.12), which is where the v0.2.6 pin came from.
 - [ ] Whatever is chosen is shown to fail when it should: a pin outside the
       range must still stop a release build
 
+### DEBT-012: nothing checks the output containment against a newer yt-dlp
+
+**Status**: planned | **Created**: 2026-12-26
+
+**Context**: BUG-010 limits output templates to a small grammar, and its tests
+run the real yt-dlp at the version pinned in `requirements-ytdlp.txt`. The
+weekly image takes the latest yt-dlp and runs only the container smoke test, so
+a release that reads templates or cleans file names differently would ship
+without that check.
+
+**Acceptance Criteria**:
+- [ ] The publish workflow runs `tests/unit/test_output_containment.py` with the
+      yt-dlp version it is about to ship, before pushing
+- [ ] `TemplateProcessor.validate_output_path`, used only by tests, removed or
+      used by the provider
+
+### TECH-011: a pass against real YouTube with logged-in cookies
+
+**Status**: planned | **Created**: 2026-12-26
+
+**Context**: Left over from TECH-010. Every real call so far used an anonymous
+cookie file, and yt-dlp picks other clients for a logged-in session (see
+BUG-009).
+
+**Acceptance Criteria**:
+- [ ] `/info`, `/formats`, `/transcript` and a download on the released image
+      with the cookies of a real account
+
 ### DEBT-010: the cleanup skips subdirectories and dot-files of the output directory
 
 **Status**: planned | **Created**: 2026-12-24
@@ -152,56 +180,6 @@ test mode would not show it, which is the masking that hid BUG-007. Today the
 - [ ] The mock applies the `-o` template for the fields it knows (`title`,
       `id`, `ext`), including a subdirectory
 - [ ] An e2e test fails when `output_template` does not reach the command
-
-### DEBT-008: the unicode traversal test does not test unicode
-
-**Status**: planned | **Created**: 2026-08-06
-
-**Context**: Surfaced closing DEBT-006 and deliberately left out of it, because
-the fix is a possible security change rather than a test change.
-`test_template.py::test_unicode_path_traversal` says it covers "various Unicode
-representations of `..`", but Python resolves `\uXXXX` escapes at parse time, so
-its two cases are the byte-identical string `"../etc/passwd"`. DEBT-006 made the
-test able to fail; it did not make it test what its name promises. Its sibling
-`test_security.py::test_unicode_normalization_attacks` is parametrized and has
-the same question mark over what its inputs actually are.
-
-**Measured on 2026-08-06**, calling `validate_template` directly:
-
-| input | `is_valid` | NFKC of input |
-|---|---|---|
-| `../etc/passwd` (ascii) | **False** | `../etc/passwd` |
-| `．．/etc/passwd` (U+FF0E) | **True** | `../etc/passwd` |
-| `․․/etc/passwd` (U+2024) | **True** | `../etc/passwd` |
-| `﹒﹒/etc/passwd` (U+FE52) | **True** | `../etc/passwd` |
-
-`validate_template` matches `PATH_TRAVERSAL_PATTERNS` against the raw string and
-never normalizes; `sanitize_filename` is the method that does NFKC.
-
-**Why that asymmetry matters here**: those are two different code paths, and the
-one an API client reaches is the raw one. `output_template` goes
-`download.py:125` (the only validation) → job params →
-`YouTubeProvider.download`, which appends it to the yt-dlp argv as `-o`
-unchanged. `build_output_path` /
-`process_template`, which do sanitize, are not on that path.
-
-**What is NOT established, and must be measured before any fix**: that this is
-exploitable. A fullwidth `．．` is not `..` to any filesystem, so an escape needs
-something downstream to NFKC-normalize the path, and no evidence was found that
-yt-dlp or the filesystem does. The honest statement today is that a security
-check covers less than its test name claims, with unknown severity, and the
-repo's own rule applies: settle it against the built image and real yt-dlp, not
-by reasoning about it.
-
-**Acceptance Criteria**:
-- [ ] Exploitability settled empirically: a real `-o` with each variant against
-      the built image, checking where the file actually lands
-- [ ] If it escapes the output dir: `validate_template` normalizes before
-      matching, with the ascii and unicode forms both rejected by test
-- [ ] If it does not: the finding written down as defence-in-depth, with the
-      test renamed or its inputs made genuinely non-ascii, so the name and the
-      coverage agree either way
-- [ ] `test_unicode_normalization_attacks` inputs audited the same way
 
 ### DEBT-007: migrate the TestClient backend to httpx2
 
@@ -274,9 +252,32 @@ transcript endpoint can fall back to a config-declared external service.
 
 <!-- Move items here when work begins -->
 
+---
+
+## Completed
+
+### BUG-010: an output template could reach outside the output directory
+
+**Status**: completed | **Created**: 2026-12-26 | **Completed**: 2026-12-26
+
+**Context**: Security issue in every version up to 0.2.6, fixed in v0.2.7. The
+validation looked for dangerous strings in the template, while yt-dlp reads a
+whole language there. `validate_template` now accepts a small grammar and
+refuses the rest, the provider replaces field values that are not usable as a
+name, yt-dlp does not receive the `APP_*` variables, and a file outside the
+output directory fails the job.
+
+The first two versions of this fix looked right, passed their tests and were
+both bypassed by an independent review that ran the real yt-dlp.
+
+**Acceptance Criteria**:
+- [x] Templates outside the documented syntax refused with `INVALID_TEMPLATE`
+- [x] Tests with hostile metadata against the real yt-dlp, offline
+- [x] Each guard removed in turn, with a test turning red
+
 ### TECH-010: Drain the dependabot queue and release v0.2.6
 
-**Status**: in_progress | **Created**: 2026-12-24
+**Status**: completed | **Created**: 2026-12-24 | **Completed**: 2026-12-26
 
 **Context**: Nine dependabot PRs were open, the oldest since 2026-08-10, with
 both queues full (pip 5/5, github-actions 3/3). Eight of them had not been
@@ -301,19 +302,73 @@ not today's latest.
 - [x] Release candidate image built from the release branch and exercised
       against real YouTube: `/health`, `/info`, `/formats`, `/transcript`, and a
       real audio download landing in the mounted output directory
-- [ ] The same pass with logged-in cookies. Every real call so far used an
-      anonymous cookie file, and yt-dlp picks other clients for a logged-in
-      session (see BUG-009)
-- [ ] `docker-publish.yml` dispatched once before tagging. It does not run
+- [x] The same pass with logged-in cookies: moved to TECH-011
+- [x] `docker-publish.yml` dispatched once before tagging. It does not run
       on PRs, and #117 bumps an action (`build-push-action`) that only that
       workflow uses, so no green check has exercised it
-- [ ] Tag `v0.2.6` published, `X.Y.Z` / `X.Y` / `latest` images on GHCR
-- [ ] `weekly` rebuilt from `main` after the tag
-- [ ] #127 answered and closed
+- [x] Tag `v0.2.6` published, `X.Y.Z` / `X.Y` / `latest` images on GHCR
+- [x] `weekly` rebuilt from `main` after the tag
+- [x] #127 answered and closed
 
----
+### DEBT-008: the unicode traversal test does not test unicode
 
-## Completed
+**Status**: completed | **Created**: 2026-08-06 | **Completed**: 2026-12-26
+
+**Context**: Surfaced closing DEBT-006 and deliberately left out of it, because
+the fix is a possible security change rather than a test change.
+`test_template.py::test_unicode_path_traversal` says it covers "various Unicode
+representations of `..`", but Python resolves `\uXXXX` escapes at parse time, so
+its two cases are the byte-identical string `"../etc/passwd"`. DEBT-006 made the
+test able to fail; it did not make it test what its name promises. Its sibling
+`test_security.py::test_unicode_normalization_attacks` is parametrized and has
+the same question mark over what its inputs actually are.
+
+**Measured on 2026-08-06**, calling `validate_template` directly:
+
+| input | `is_valid` | NFKC of input |
+|---|---|---|
+| `../etc/passwd` (ascii) | **False** | `../etc/passwd` |
+| `．．/etc/passwd` (U+FF0E) | **True** | `../etc/passwd` |
+| `․․/etc/passwd` (U+2024) | **True** | `../etc/passwd` |
+| `﹒﹒/etc/passwd` (U+FE52) | **True** | `../etc/passwd` |
+
+`validate_template` matches `PATH_TRAVERSAL_PATTERNS` against the raw string and
+never normalizes; `sanitize_filename` is the method that does NFKC.
+
+**Why that asymmetry matters here**: those are two different code paths, and the
+one an API client reaches is the raw one. `output_template` goes
+`download.py:125` (the only validation) → job params →
+`YouTubeProvider.download`, which appends it to the yt-dlp argv as `-o`
+unchanged. `build_output_path` /
+`process_template`, which do sanitize, are not on that path.
+
+**What is NOT established, and must be measured before any fix**: that this is
+exploitable. A fullwidth `．．` is not `..` to any filesystem, so an escape needs
+something downstream to NFKC-normalize the path, and no evidence was found that
+yt-dlp or the filesystem does. The honest statement today is that a security
+check covers less than its test name claims, with unknown severity, and the
+repo's own rule applies: settle it against the built image and real yt-dlp, not
+by reasoning about it.
+
+**Settled on 2026-12-26**, with yt-dlp 2026.12.12 in the built image: the
+unicode forms do not escape. yt-dlp keeps them as they are, so they name a
+directory inside the output directory. What did escape was another part of the
+template language, see BUG-010.
+
+`test_unicode_path_traversal` now uses non-ascii input, and the real yt-dlp test
+covers the same forms. `test_unicode_normalization_attacks` was removed: two of
+its four inputs were the ascii `../`, already covered next to it, and the other
+two passed whatever the validator said.
+
+**Acceptance Criteria**:
+- [x] Exploitability settled empirically: a real `-o` with each variant against
+      the built image, checking where the file actually lands
+- Not applicable, it does not escape: `validate_template` normalizes before
+      matching, with the ascii and unicode forms both rejected by test
+- [x] If it does not: the finding written down as defence-in-depth, with the
+      test renamed or its inputs made genuinely non-ascii, so the name and the
+      coverage agree either way
+- [x] `test_unicode_normalization_attacks` inputs audited the same way
 
 ### BUG-007: downloads ignore APP_STORAGE_OUTPUT_DIR (#127)
 

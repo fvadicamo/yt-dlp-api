@@ -6,6 +6,10 @@
 # Include production dependencies
 -r requirements.txt
 
+# yt-dlp itself, for the tests that run it (offline). Not in pyproject.toml:
+# its pin lives in requirements-ytdlp.txt alone
+-r requirements-ytdlp.txt
+
 # Testing
 pytest==9.1.1
 pytest-asyncio==1.4.0

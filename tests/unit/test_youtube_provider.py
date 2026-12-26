@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.core.config import StorageConfig
 from app.providers.exceptions import (
     DownloadError,
     InvalidURLError,
@@ -34,6 +35,7 @@ def youtube_provider_config():
         "cookie_path": "/app/cookies/youtube.txt",
         "retry_attempts": 3,
         "retry_backoff": [2, 4, 8],
+        "output_dir": "/tmp",
     }
 
 
@@ -631,7 +633,7 @@ class TestDownload:
         with patch("asyncio.create_subprocess_exec") as mock_subprocess:
             mock_process = AsyncMock()
             mock_process.returncode = 0
-            stdout = b"/custom/path/video.mp4"
+            stdout = b"/tmp/custom/video.mp4"
             mock_process.communicate = AsyncMock(return_value=(stdout, b""))
             mock_subprocess.return_value = mock_process
 
@@ -640,7 +642,7 @@ class TestDownload:
 
                 await youtube_provider.download(
                     "https://youtube.com/watch?v=test",
-                    output_template="/custom/path/%(title)s.%(ext)s",
+                    output_template="custom/%(title)s.%(ext)s",
                 )
 
             # Verify -o flag was passed
@@ -693,6 +695,72 @@ class TestDownload:
             call_args = mock_subprocess.call_args[0]
             assert "--paths" in call_args
             assert call_args[call_args.index("--paths") + 1] == "/data/out"
+
+    @pytest.mark.asyncio
+    async def test_download_refuses_unsafe_template(self, youtube_provider):
+        """An unsafe template never reaches yt-dlp, whoever calls the provider."""
+        with (
+            patch("asyncio.create_subprocess_exec") as mock_subprocess,
+            pytest.raises(DownloadError, match="Invalid output template"),
+        ):
+            await youtube_provider.download(
+                "https://youtube.com/watch?v=test", output_template="~/x.%(ext)s"
+            )
+        mock_subprocess.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_download_fails_when_file_is_outside_output_dir(self, mock_cookie_service):
+        """A path outside the output directory is an error and is not returned."""
+        provider = YouTubeProvider({"output_dir": "/data/out"}, mock_cookie_service)
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_process = AsyncMock()
+            mock_process.returncode = 0
+            mock_process.communicate = AsyncMock(return_value=(b"/data/out/../x.mp4", b""))
+            mock_subprocess.return_value = mock_process
+            with pytest.raises(DownloadError, match="not written to the output") as error:
+                await provider.download("https://youtube.com/watch?v=test")
+        assert "x.mp4" not in str(error.value)
+
+    @pytest.mark.asyncio
+    async def test_ytdlp_does_not_inherit_app_settings(self, youtube_provider, monkeypatch):
+        """yt-dlp gets the environment without the APP_* variables."""
+        monkeypatch.setenv("APP_SECURITY_API_KEYS", '["dummy-key"]')
+        monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example:3128")
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_process = AsyncMock()
+            mock_process.returncode = 0
+            mock_process.communicate = AsyncMock(return_value=(b"{}", b""))
+            mock_subprocess.return_value = mock_process
+            await youtube_provider._execute_with_retry(["yt-dlp"])
+        env = mock_subprocess.call_args.kwargs["env"]
+        assert not [key for key in env if key.startswith("APP_")]
+        assert env["HTTPS_PROXY"] == "http://proxy.example:3128"
+
+    @pytest.mark.asyncio
+    async def test_download_through_linked_directories(self, mock_cookie_service, tmp_path):
+        """Links set up by the operator are followed and keep their name in the path."""
+        (tmp_path / "disk").mkdir()
+        (tmp_path / "real").mkdir()
+        (tmp_path / "real" / "music").symlink_to(tmp_path / "disk")
+        (tmp_path / "link").symlink_to(tmp_path / "real")
+        (tmp_path / "disk" / "x.mp4").touch()
+        file_path = tmp_path / "link" / "music" / "x.mp4"
+        provider = YouTubeProvider({"output_dir": str(tmp_path / "link")}, mock_cookie_service)
+        assert provider.output_dir == str(tmp_path / "link")
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_process = AsyncMock()
+            mock_process.returncode = 0
+            mock_process.communicate = AsyncMock(return_value=(str(file_path).encode(), b""))
+            mock_subprocess.return_value = mock_process
+            result = await provider.download("https://youtube.com/watch?v=test")
+        assert result.file_path == str(file_path)
+
+    @pytest.mark.parametrize("configured", ["", "~/downloads", "./downloads", "/data/out"])
+    def test_output_dir_matches_storage_manager(self, configured):
+        """Provider and storage manager resolve the configured directory alike."""
+        storage_dir = StorageConfig(output_dir=configured).output_dir
+        provider = YouTubeProvider({"output_dir": storage_dir})
+        assert provider.output_dir == str(Path(storage_dir).absolute())
 
     @pytest.mark.asyncio
     async def test_download_invalid_url(self, youtube_provider):
