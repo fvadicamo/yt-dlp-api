@@ -129,6 +129,20 @@ class TestConfigService:
         with pytest.raises(ValueError, match="At least one API key must be configured"):
             service.validate()
 
+    @pytest.mark.parametrize(
+        "api_keys,accepted", [([""], False), (["  "], False), (["", "key"], True)]
+    )
+    def test_validation_ignores_blank_api_keys(self, api_keys: list[str], accepted: bool) -> None:
+        """Test a blank string does not count as an API key"""
+        service = ConfigService("nonexistent.yaml")
+        service.load().security.api_keys = api_keys
+
+        if accepted:
+            assert service.validate() is True
+        else:
+            with pytest.raises(ValueError, match="At least one API key must be configured"):
+                service.validate()
+
     def test_validation_allows_degraded_start(self, tmp_path: Path) -> None:
         """Test validation allows empty API keys in degraded mode"""
         config_file = tmp_path / "config.yaml"

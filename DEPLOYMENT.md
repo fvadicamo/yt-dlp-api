@@ -370,7 +370,7 @@ All configuration options can be set via environment variables with the `APP_` p
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `APP_SECURITY_API_KEYS` | Yes | - | JSON array of API keys |
-| `APP_SECURITY_ALLOW_DEGRADED_START` | No | `false` | Start without valid cookies |
+| `APP_SECURITY_ALLOW_DEGRADED_START` | No | `false` | Start without valid cookies. Without API keys too, and then any key is accepted |
 | `APP_SECURITY_CORS_ORIGINS` | No | `["*"]` | Allowed CORS origins |
 
 ### Server
