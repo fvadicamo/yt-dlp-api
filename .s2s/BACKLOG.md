@@ -130,8 +130,9 @@ without that check.
 cue already had, because automatic captions repeat it on screen. After a pause
 the line is kept. Without a pause it is not: two manual cues with the same text
 ("No." and again "No."), the second starting when the first ends, give one
-segment. In the real files measured it never happens, but in the manual one most
-cues have no pause between them: the times alone cannot tell the two cases apart.
+segment. It never happens in the real files measured. In the one with manual
+subtitles most cues have no pause between them, so the times alone cannot tell a
+repeated line from one that stays on screen.
 
 **Acceptance Criteria**:
 - [ ] The repetition is dropped only where the captions scroll, and a line that
@@ -289,9 +290,8 @@ parameter of the track address.
 **Acceptance Criteria**:
 - [x] Times and lines checked against real files, with invented text in the
       test fixtures
-- [x] One extraction per request, and one track unless the manual subtitles are
-      empty, checked with the real yt-dlp on
-      a local server
+- [x] One extraction and one track per request, checked with the real yt-dlp on
+      a local server. A second track only when the manual subtitles are empty
 - [x] A translation is marked in JSON and in the headers of the other formats
 - [x] `subtitles` in `/info` unchanged, automatic captions in a field of their own
 - [x] Each correction removed in turn, with a test turning red

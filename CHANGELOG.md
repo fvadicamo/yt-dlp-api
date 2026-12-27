@@ -39,8 +39,8 @@ Correct times and text in transcripts, and a mark on automatic translations.
   recognized speech now comes first. Where YouTube has only translations, the one
   made from the original audio comes before those made from a dubbed one, when
   `video_language` is known
-- A private or removed video gave a 500 in `/api/v1/transcript`. It is now a 404
-  with `VIDEO_UNAVAILABLE`, as in `/api/v1/info`
+- `/api/v1/transcript` answered 500 for a private or unavailable video. It now
+  answers as `/api/v1/info` does, with 404 and `VIDEO_UNAVAILABLE`
 - A line spoken again after a pause was missing the second time
 
 ### Changed
