@@ -51,14 +51,33 @@ def _find_track(tracks: Dict, lang: str, automatic: bool = False) -> Optional[st
     return next((keys[name.lower()] for name in wanted if name.lower() in keys), None)
 
 
-def _is_translated(formats: List[Dict]) -> Optional[bool]:
-    """Tell whether YouTube translates this caption track, None if unknown.
+def _track_query(entry: Dict) -> Dict[str, List[str]]:
+    """Return the parameters of the address of a caption entry.
 
-    The track address says it: "tlang" is the language to translate into.
+    "lang" is the language of the captions that YouTube has, "tlang" the one to
+    translate them into.
     """
-    # The same entry that yt-dlp downloads: the last VTT one
-    vtt = [entry for entry in formats if entry.get("ext") == "vtt"]
-    query = parse_qs(urlsplit((vtt or formats)[-1].get("url") or "").query)
+    return parse_qs(urlsplit(entry.get("url") or "").query)
+
+
+def _choose_entry(formats: List[Dict], video_language: Optional[str] = None) -> Dict:
+    """Return the entry of a caption track to download.
+
+    On a dubbed video a track has one VTT entry per audio track to translate
+    from: the original audio comes first. Otherwise the last entry, as for yt-dlp.
+    """
+    entries = [entry for entry in formats if entry.get("ext") == "vtt"] or formats
+    if video_language:
+        for entry in reversed(entries):
+            source = _track_query(entry).get("lang")
+            if source and _same_language(source[0], video_language):
+                return entry
+    return entries[-1]
+
+
+def _is_translated(entry: Dict) -> Optional[bool]:
+    """Tell whether YouTube translates this caption entry, None if unknown."""
+    query = _track_query(entry)
     if "tlang" in query:
         return True
     return False if "lang" in query else None
@@ -73,16 +92,15 @@ def _video_language(info: Dict) -> Optional[str]:
         for fmt in formats
         if fmt.get("language") and fmt.get("language_preference") == ORIGINAL_LANGUAGE_PREFERENCE
     }
-    if not original:
-        # A single language is the original one, unless the captions show that
-        # there are more audio tracks than those listed
-        captions = info.get("automatic_captions") or {}
-        if sum(track.endswith(ORIGINAL_SUFFIX) for track in captions) > 1:
-            return None
-        original = languages
-    if len(original) != 1:
+    if len(original or languages) != 1:
         return None
-    language = str(original.pop())
+    (language,) = original or languages
+    if not original:
+        # A single language is the original one, unless YouTube recognized
+        # another: then there are audio tracks that the formats do not list
+        for track in info.get("automatic_captions") or {}:
+            if track.endswith(ORIGINAL_SUFFIX) and not _same_language(track, language):
+                return None
     return language if re.fullmatch(r"[A-Za-z0-9-]+", language) else None
 
 
@@ -372,7 +390,10 @@ class YouTubeProvider(VideoProvider):
             track = _find_track(captions, lang, automatic=True)
             if track is not None:
                 parsed_captions.append(
-                    {"language": lang, "auto_translated": _is_translated(captions[track])}
+                    {
+                        "language": lang,
+                        "auto_translated": _is_translated(_choose_entry(captions[track])),
+                    }
                 )
         return parsed_captions
 
@@ -517,8 +538,9 @@ class YouTubeProvider(VideoProvider):
                 if track is None:
                     continue
 
+                entry = _choose_entry(tracks[track], video_language)
                 content = await self._fetch_track(
-                    info, kind, track, Path(tmpdir) / kind, cookie_file
+                    info, kind, {track: [entry]}, Path(tmpdir) / kind, cookie_file
                 )
                 segments = parse_vtt(content)
                 if not segments:
@@ -537,7 +559,7 @@ class YouTubeProvider(VideoProvider):
                     "video_id": video_id,
                     "lang": lang,
                     "source": attempt_source,
-                    "auto_translated": _is_translated(tracks[track]),
+                    "auto_translated": _is_translated(entry),
                     "video_language": video_language,
                     "in_video_language": (
                         _same_language(lang, video_language) if video_language else None
@@ -551,7 +573,7 @@ class YouTubeProvider(VideoProvider):
 
     async def _extract_captions(self, url: str, lang: str, source: str, cookie_file: str) -> Dict:
         """
-        Extract the video metadata, which lists every caption track.
+        Extract the video metadata, with the caption tracks for a language.
 
         Args:
             url: YouTube video URL
@@ -560,7 +582,8 @@ class YouTubeProvider(VideoProvider):
             cookie_file: Writable cookie file of this request
 
         Returns:
-            yt-dlp metadata of the video
+            yt-dlp metadata of the video. The automatic captions are only those
+            in the language and the recognized speech of the audio tracks
 
         Raises:
             DownloadError: If yt-dlp fails or its output cannot be parsed
@@ -579,10 +602,19 @@ class YouTubeProvider(VideoProvider):
         except json.JSONDecodeError as e:
             logger.error("Failed to parse yt-dlp output", error=str(e))
             raise DownloadError(f"Failed to parse video info: {str(e)}")
+
+        # A dubbed video lists thousands of translations: 11 MB of JSON, not to be
+        # kept while the track downloads
+        captions = info.get("automatic_captions") or {}
+        info["automatic_captions"] = {
+            track: formats
+            for track, formats in captions.items()
+            if track.lower() == lang.lower() or track.endswith(ORIGINAL_SUFFIX)
+        }
         return info
 
     async def _fetch_track(
-        self, info: Dict, kind: str, track: str, directory: Path, cookie_file: str
+        self, info: Dict, kind: str, track: Dict, directory: Path, cookie_file: str
     ) -> str:
         """
         Download one caption track of an already extracted video.
@@ -590,7 +622,7 @@ class YouTubeProvider(VideoProvider):
         Args:
             info: yt-dlp metadata of the video
             kind: "subtitles" or "automatic_captions"
-            track: Key of the track in info[kind]
+            track: The track to download, as an item of info[kind]
             directory: Directory to create for the files of this download
             cookie_file: Cookie file left by the extraction
 
@@ -605,7 +637,7 @@ class YouTubeProvider(VideoProvider):
         # the track fails, which would double the requests after an HTTP 429
         reduced = {key: value for key, value in info.items() if key != "webpage_url"}
         reduced.update({"subtitles": {}, "automatic_captions": {}})
-        reduced[kind] = {track: info[kind][track]}
+        reduced[kind] = track
         info_file = directory / "info.json"
         info_file.write_text(json.dumps(reduced), encoding="utf-8")
 
@@ -618,7 +650,7 @@ class YouTubeProvider(VideoProvider):
             "--skip-download",
             "--write-subs" if kind == "subtitles" else "--write-auto-subs",
             "--sub-langs",
-            track,
+            *track,
             "--sub-format",
             "vtt",
             "--paths",

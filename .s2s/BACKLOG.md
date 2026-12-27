@@ -129,7 +129,8 @@ without that check.
 **Context**: Left over from BUG-012. `parse_vtt` drops every line that the
 previous cue already had, because automatic captions repeat it on screen. Two
 manual cues with the same text ("No." and again "No.") therefore give one
-segment. In the seven real files measured it never happens.
+segment, and so does a line that automatic captions recognize twice in a row
+("[Music]"). In the eight real files measured it never happens.
 
 **Acceptance Criteria**:
 - [ ] The repetition is dropped only where the captions scroll, and a line that

@@ -26,9 +26,8 @@ Correct times and text in transcripts, and a mark on automatic translations.
 ### Fixed
 
 - In automatic captions some segments lasted 0.01 seconds and started when the
-  line had already been spoken: always the first one, and about 8% of them in
-  the worst file measured. Each segment now has the time of its line. `srt` had the
-  same error
+  line had already been spoken: always the first one, and others along the video.
+  Each segment now has the time of its line. `srt` had the same error
 - Some lines of the automatic captions, those before a pause, were missing from
   the transcript. They are back, so `segment_count` and `text` can grow for a
   video already transcribed
@@ -37,14 +36,17 @@ Correct times and text in transcripts, and a mark on automatic translations.
   file as YouTube gives it
 - On a dubbed video the automatic captions of a language could be a translation
   even when YouTube had recognized that language from an audio track. The
-  recognized speech now comes first
-- With a playlist in the URL, `/api/v1/transcript` went through the whole
-  playlist. It now reads only the video of the request
+  recognized speech now comes first. Where only a translation exists, it is made
+  from the original audio and not from a dubbed one
 
 ### Changed
 
-- `/api/v1/transcript` extracts the video once and downloads one caption track.
-  Without manual subtitles it used to extract the video twice
+- `/api/v1/transcript` extracts the video once and then downloads one caption
+  track, with two runs of yt-dlp. Without manual subtitles it used to extract the
+  video twice. Requests with `source=auto`, or that find manual subtitles, take
+  about half a second more
+- With a playlist in the URL, `/api/v1/transcript` reads only the video of the
+  request
 
 ## [0.2.9] - 2026-12-26
 

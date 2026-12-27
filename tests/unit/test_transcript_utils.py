@@ -143,6 +143,12 @@ class TestCaptionFiles:
 
         assert [(s.start, s.end) for s in segments] == [(0.0, 2.5), (2.5, 5.0)]
 
+    def test_long_video_and_indented_timing_line(self):
+        """Hours can have more than two digits, and spaces can come first."""
+        vtt = "WEBVTT\n\n  100:00:01.000 --> 100:00:02.500\nstill here\n"
+
+        assert [(s.start, s.end) for s in parse_vtt(vtt)] == [(360001.0, 360002.5)]
+
     def test_encoded_line_break_stays_in_the_segment(self):
         """An encoded line break cannot add a line to the text or a cue to the SRT."""
         vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\none&#10;&#10;2&#13;two\n"

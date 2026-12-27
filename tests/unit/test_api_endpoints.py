@@ -1213,6 +1213,7 @@ class TestTranscriptEndpoint:
             params={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "fmt": fmt},
         )
 
+        assert response.status_code == 200
         assert not [name for name in response.headers if name.startswith("x-transcript")]
         if fmt == "json":
             data = response.json()

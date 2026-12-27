@@ -1870,6 +1870,18 @@ class TestGetTranscript:
         assert result["in_video_language"] is None
 
     @pytest.mark.asyncio
+    async def test_recognized_language_other_than_the_listed_one(self, youtube_provider):
+        """The formats list Italian, YouTube recognized English: unknown."""
+        info = {
+            "formats": [{"language": "it", "language_preference": -1}],
+            "automatic_captions": {"en-orig": self._track("en"), "en": self._track("en")},
+        }
+
+        result, _ = await self._get(youtube_provider, info)
+
+        assert result["video_language"] is None
+
+    @pytest.mark.asyncio
     async def test_translation_of_the_downloaded_entry(self, youtube_provider):
         """With more entries for a language, the last VTT one counts, as for yt-dlp."""
         info = {"automatic_captions": {"en": self._track("en") + self._track("it", "en")}}
@@ -1877,6 +1889,46 @@ class TestGetTranscript:
         result, _ = await self._get(youtube_provider, info)
 
         assert result["auto_translated"] is True
+
+    @pytest.mark.parametrize("original,source", [("en-US", "en"), ("it", "it"), (None, "it")])
+    @pytest.mark.asyncio
+    async def test_translation_starts_from_the_original_audio(
+        self, youtube_provider, original, source
+    ):
+        """On a dubbed video, the original audio is translated and not a dub."""
+        info = self._dubbed_video()
+        info["formats"] = [{"language": original, "language_preference": 10}]
+        loaded = []
+        stub = self._ytdlp(info)
+
+        async def spy(cmd, **kwargs):
+            if "--load-info-json" in cmd:
+                loaded.append(json.loads(Path(cmd[cmd.index("--load-info-json") + 1]).read_text()))
+            return await stub(cmd, **kwargs)
+
+        with patch.object(youtube_provider, "_execute_with_retry", side_effect=spy):
+            await youtube_provider.get_transcript(
+                "https://youtube.com/watch?v=dQw4w9WgXcQ", lang="fr"
+            )
+
+        assert loaded[0]["automatic_captions"] == {
+            "fr": [
+                {
+                    "ext": "vtt",
+                    "url": f"https://example.com/api/timedtext?lang={source}&tlang=fr&fmt=vtt",
+                }
+            ]
+        }
+
+    @pytest.mark.asyncio
+    async def test_other_translations_are_dropped(self, youtube_provider):
+        """Of thousands of translations only the requested language is kept."""
+        with patch.object(
+            youtube_provider, "_execute_with_retry", side_effect=self._ytdlp(self._dubbed_video())
+        ):
+            info = await youtube_provider._extract_captions("https://x", "PT-br", "any", "c.txt")
+
+        assert set(info["automatic_captions"]) == {"en-orig", "it-orig", "pt-BR"}
 
     @pytest.mark.asyncio
     async def test_translation_unknown(self, youtube_provider):
