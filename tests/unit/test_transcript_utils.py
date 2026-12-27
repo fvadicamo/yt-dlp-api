@@ -149,6 +149,16 @@ class TestCaptionFiles:
 
         assert [(s.start, s.end) for s in parse_vtt(vtt)] == [(360001.0, 360002.5)]
 
+    @pytest.mark.parametrize("start,count", [("02.000", 1), ("01.900", 1), ("02.001", 2)])
+    def test_line_spoken_again_after_a_pause(self, start, count):
+        """The same line is dropped while it stays on screen, not after a pause."""
+        vtt = (
+            "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nNo.\n\n"
+            f"00:00:{start} --> 00:00:04.000\nNo.\n"
+        )
+
+        assert [s.text for s in parse_vtt(vtt)] == ["No."] * count
+
     def test_encoded_line_break_stays_in_the_segment(self):
         """An encoded line break cannot add a line to the text or a cue to the SRT."""
         vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\none&#10;&#10;2&#13;two\n"

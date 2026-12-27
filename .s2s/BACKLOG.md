@@ -122,15 +122,16 @@ without that check.
 - [ ] `TemplateProcessor.validate_output_path`, used only by tests, removed or
       used by the provider
 
-### DEBT-013: a line spoken twice in a row appears once in the transcript
+### DEBT-013: a line spoken twice without a pause appears once in the transcript
 
 **Status**: planned | **Created**: 2026-12-27
 
-**Context**: Left over from BUG-012. `parse_vtt` drops every line that the
-previous cue already had, because automatic captions repeat it on screen. Two
-manual cues with the same text ("No." and again "No.") therefore give one
-segment, and so does a line that automatic captions recognize twice in a row
-("[Music]"). In the eight real files measured it never happens.
+**Context**: Left over from BUG-012. `parse_vtt` drops a line that the previous
+cue already had, because automatic captions repeat it on screen. After a pause
+the line is kept. Without a pause it is not: two manual cues with the same text
+("No." and again "No."), the second starting when the first ends, give one
+segment. In the real files measured it never happens, but in the manual one most
+cues have no pause between them: the times alone cannot tell the two cases apart.
 
 **Acceptance Criteria**:
 - [ ] The repetition is dropped only where the captions scroll, and a line that
@@ -288,7 +289,8 @@ parameter of the track address.
 **Acceptance Criteria**:
 - [x] Times and lines checked against real files, with invented text in the
       test fixtures
-- [x] One extraction and one track per request, checked with the real yt-dlp on
+- [x] One extraction per request, and one track unless the manual subtitles are
+      empty, checked with the real yt-dlp on
       a local server
 - [x] A translation is marked in JSON and in the headers of the other formats
 - [x] `subtitles` in `/info` unchanged, automatic captions in a field of their own

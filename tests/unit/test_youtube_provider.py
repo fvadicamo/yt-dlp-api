@@ -1891,12 +1891,16 @@ class TestGetTranscript:
 
         assert result["auto_translated"] is True
 
-    @pytest.mark.parametrize("original,source", [("en-US", "en"), ("it", "it"), (None, "it")])
+    @pytest.mark.parametrize(
+        "original,source",
+        # The last two: no translation starts from the original audio, or it is unknown
+        [("en-US", "en"), ("it", "it"), ("de", "it"), (None, "it")],
+    )
     @pytest.mark.asyncio
     async def test_translation_starts_from_the_original_audio(
         self, youtube_provider, original, source
     ):
-        """On a dubbed video, the original audio is translated and not a dub."""
+        """The translation of the original audio comes before that of a dub."""
         info = self._dubbed_video()
         info["formats"] = [{"language": original, "language_preference": 10}]
         loaded = []
@@ -1968,6 +1972,25 @@ class TestGetTranscript:
             )
 
         assert ("--write-auto-subs" in mock_exec.call_args_list[0][0][0]) is listed
+
+    @pytest.mark.parametrize(
+        "message,error",
+        [
+            ("Private video. Sign in if you've been granted access", VideoUnavailableError),
+            ("Video unavailable. Removed by the uploader", VideoUnavailableError),
+            ("Sign in to confirm you're not a bot", DownloadError),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_extraction_error(self, youtube_provider, message, error):
+        """A private or removed video is told apart from the other yt-dlp errors."""
+        process = AsyncMock(returncode=1)
+        process.communicate.return_value = (b"", f"ERROR: [youtube] abc: {message}".encode())
+        with (
+            patch("asyncio.create_subprocess_exec", return_value=process),
+            pytest.raises(error, match=message.split(".")[0]),
+        ):
+            await youtube_provider.get_transcript("https://youtube.com/watch?v=dQw4w9WgXcQ")
 
     @pytest.mark.asyncio
     async def test_unreadable_metadata(self, youtube_provider):

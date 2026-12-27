@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
+from urllib.parse import parse_qs, urlsplit
 
 import structlog
 
@@ -126,8 +127,9 @@ class MockYtdlpExecutor:
         stdout = "\n".join(lines).encode("utf-8")
         return MockProcessResult(returncode=0, stdout=stdout, stderr=b"")
 
-    DEMO_VTT = (
-        "WEBVTT\n"
+    # One text per language, or a test could not see a track in the wrong one
+    DEMO_VTT = {
+        "en": "WEBVTT\n"
         "\n"
         "00:00:00.000 --> 00:00:02.500\n"
         "We're no strangers to love\n"
@@ -136,15 +138,17 @@ class MockYtdlpExecutor:
         "You know the rules and so do I\n"
         "\n"
         "00:00:05.000 --> 00:00:08.200\n"
-        "A full commitment's what I'm thinking of\n"
-    )
+        "A full commitment's what I'm thinking of\n",
+        "fr": "WEBVTT\n\n00:00:00.000 --> 00:00:02.500\nBonjour et bienvenue\n",
+    }
 
     async def _mock_transcript(self, cmd: List[str]) -> MockProcessResult:
         """Mock the download of one caption track (--load-info-json).
 
         Like yt-dlp, takes the tracks from the metadata file of the command and
         writes a VTT file into the --paths directory when that file lists the
-        requested language for the requested kind of captions.
+        requested language for the requested kind of captions. The text is in the
+        language that the address of the track asks for.
         """
         info = json.loads(Path(self._argument(cmd, "--load-info-json")).read_text())
         kind = "subtitles" if "--write-subs" in cmd else "automatic_captions"
@@ -154,8 +158,10 @@ class MockYtdlpExecutor:
         logger.debug("mock_transcript", kind=kind, track=track, paths_dir=paths_dir)
 
         if track in (info.get(kind) or {}):
+            query = parse_qs(urlsplit(info[kind][track][-1]["url"]).query)
+            (language,) = query.get("tlang") or query["lang"]
             vtt_path = Path(paths_dir) / f"transcript.{track}.vtt"
-            vtt_path.write_text(self.DEMO_VTT)
+            vtt_path.write_text(self.DEMO_VTT[language])
             stdout = f"[info] Writing video subtitles to: {vtt_path}".encode("utf-8")
             return MockProcessResult(returncode=0, stdout=stdout, stderr=b"")
 

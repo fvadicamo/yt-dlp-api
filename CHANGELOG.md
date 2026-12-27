@@ -36,14 +36,18 @@ Correct times and text in transcripts, and a mark on automatic translations.
   file as YouTube gives it
 - On a dubbed video the automatic captions of a language could be a translation
   even when YouTube had recognized that language from an audio track. The
-  recognized speech now comes first. Where only a translation exists, it is made
-  from the original audio and not from a dubbed one, when `video_language` is
-  known
+  recognized speech now comes first. Where YouTube has only translations, the one
+  made from the original audio comes before those made from a dubbed one, when
+  `video_language` is known
+- A private or removed video gave a 500 in `/api/v1/transcript`. It is now a 404
+  with `VIDEO_UNAVAILABLE`, as in `/api/v1/info`
+- A line spoken again after a pause was missing the second time
 
 ### Changed
 
 - `/api/v1/transcript` extracts the video once and then downloads one caption
-  track, with two runs of yt-dlp. Without manual subtitles it used to extract the
+  track, with two runs of yt-dlp. A second track is downloaded only when the
+  manual subtitles are empty. Without manual subtitles it used to extract the
   video twice. Requests with `source=auto`, or that find manual subtitles, take
   about half a second more
 - With a playlist in the URL, `/api/v1/transcript` reads only the video of the

@@ -68,25 +68,31 @@ def parse_vtt(content: str) -> List[TranscriptSegment]:
     Returns:
         Ordered list of segments with start/end in seconds. Lines already
         emitted by the previous cue (auto-caption rolling window) are
-        dropped; segments left without text are skipped.
+        dropped, unless there is a pause between the two; segments left
+        without text are skipped.
     """
     segments: List[TranscriptSegment] = []
     previous_lines: List[str] = []
+    previous_end = 0.0
     cue_lines: List[str] = []
     timing: Optional[re.Match[str]] = None
 
     def close_cue() -> None:
-        nonlocal previous_lines
+        nonlocal previous_lines, previous_end
         if timing is None:
             return
-        new_lines = [line for line in cue_lines if line not in previous_lines]
+        start = _timestamp_to_seconds(timing.group("start"))
+        # A line that stays on screen has no pause: after one, it is spoken again
+        on_screen = previous_lines if start <= previous_end else []
+        new_lines = [line for line in cue_lines if line not in on_screen]
         # The full cue text, for the rolling-window dedupe
         previous_lines = list(cue_lines)
+        previous_end = _timestamp_to_seconds(timing.group("end"))
         if new_lines:
             segments.append(
                 TranscriptSegment(
-                    start=_timestamp_to_seconds(timing.group("start")),
-                    end=_timestamp_to_seconds(timing.group("end")),
+                    start=start,
+                    end=previous_end,
                     text=" ".join(new_lines),
                 )
             )

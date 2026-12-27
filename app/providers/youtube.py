@@ -18,6 +18,7 @@ from app.providers.base import VideoProvider
 from app.providers.exceptions import (
     DownloadError,
     InvalidURLError,
+    ProviderError,
     TranscriptNotFoundError,
     VideoUnavailableError,
 )
@@ -64,7 +65,8 @@ def _choose_entry(formats: List[Dict], video_language: Optional[str] = None) -> 
     """Return the entry of a caption track to download.
 
     On a dubbed video a track has one VTT entry per audio track to translate
-    from: the original audio comes first. Otherwise the last entry, as for yt-dlp.
+    from: the original audio comes first. Without one, or if it is unknown, the
+    last entry, as for yt-dlp: it can be the translation of a dub.
     """
     entries = [entry for entry in formats if entry.get("ext") == "vtt"] or formats
     if video_language:
@@ -102,6 +104,14 @@ def _video_language(info: Dict) -> Optional[str]:
             if track.endswith(ORIGINAL_SUFFIX) and not _same_language(track, language):
                 return None
     return language if re.fullmatch(r"[A-Za-z0-9-]+", language) else None
+
+
+def _video_error(error: DownloadError) -> ProviderError:
+    """Return the error to raise when the extraction of a video fails."""
+    message = str(error)
+    if "Video unavailable" in message or "Private video" in message:
+        return VideoUnavailableError(f"Video is not accessible: {message}")
+    return error
 
 
 def _same_language(first: str, second: str) -> bool:
@@ -282,11 +292,7 @@ class YouTubeProvider(VideoProvider):
             return video_info
 
         except DownloadError as e:
-            # Check if this is a video availability issue
-            error_str = str(e)
-            if "Video unavailable" in error_str or "Private video" in error_str:
-                raise VideoUnavailableError(f"Video is not accessible: {error_str}")
-            raise
+            raise _video_error(e)
         except json.JSONDecodeError as e:
             logger.error("Failed to parse yt-dlp output", error=str(e))
             raise DownloadError(f"Failed to parse video info: {str(e)}")
@@ -500,7 +506,9 @@ class YouTubeProvider(VideoProvider):
 
         Raises:
             InvalidURLError: If URL is invalid
+            VideoUnavailableError: If video is not accessible
             TranscriptNotFoundError: If no transcript exists for the language
+            DownloadError: If yt-dlp fails
         """
         if not self.validate_url(url):
             raise InvalidURLError(f"Invalid YouTube URL: {url}")
@@ -586,6 +594,7 @@ class YouTubeProvider(VideoProvider):
             in the language and the recognized speech of the audio tracks
 
         Raises:
+            VideoUnavailableError: If video is not accessible
             DownloadError: If yt-dlp fails or its output cannot be parsed
         """
         # A URL with a playlist prints one JSON per video, and the request is for one
@@ -596,9 +605,11 @@ class YouTubeProvider(VideoProvider):
             cmd.append("--write-auto-subs")
         cmd += ["--cookies", cookie_file, url]
 
-        result = await self._execute_with_retry(cmd, timeout=30.0, copy_cookies=False)
         try:
+            result = await self._execute_with_retry(cmd, timeout=30.0, copy_cookies=False)
             info: Dict = json.loads(result.stdout.decode())
+        except DownloadError as e:
+            raise _video_error(e)
         except json.JSONDecodeError as e:
             logger.error("Failed to parse yt-dlp output", error=str(e))
             raise DownloadError(f"Failed to parse video info: {str(e)}")

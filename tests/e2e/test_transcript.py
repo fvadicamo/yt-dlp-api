@@ -109,6 +109,7 @@ class TestTranscriptWorkflow:
         assert data["auto_translated"] is True
         assert data["video_language"] == "en"
         assert data["in_video_language"] is False
+        assert data["text"] == "Bonjour et bienvenue"
 
     @pytest.mark.parametrize("fmt", ["text", "srt", "vtt"])
     def test_transcript_translation_headers(self, e2e_client, auth_headers, demo_video_url, fmt):
@@ -146,7 +147,7 @@ class TestTranscriptWorkflow:
 async def test_mock_writes_only_the_listed_tracks(tmp_path, track, files):
     """The mock takes the tracks from the metadata file of the command."""
     info = tmp_path / "info.json"
-    info.write_text(json.dumps({"subtitles": {"en": []}}))
+    info.write_text(json.dumps({"subtitles": {"en": [{"url": "https://example.com/?lang=en"}]}}))
     paths = tmp_path / "out"
     paths.mkdir()
     command = ["yt-dlp", "--load-info-json", str(info), "--write-subs"]
