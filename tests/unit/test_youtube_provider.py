@@ -8,6 +8,7 @@ Test Pattern Reference: tests/unit/test_cookie_service.py (Task 3.4)
 """
 
 import asyncio
+import contextlib
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -237,6 +238,37 @@ class TestMetadataExtraction:
             assert "formats" in result
             assert isinstance(result["formats"], list)
             assert len(result["formats"]) == 2
+
+    @pytest.mark.asyncio
+    async def test_get_info_with_automatic_captions(self, youtube_provider, sample_video_metadata):
+        """Automatic captions have their own list, one entry per language."""
+        address = "https://example.com/api/timedtext"
+        spoken = [{"ext": "vtt", "url": f"{address}?lang=en"}]
+        translated = [{"ext": "vtt", "url": f"{address}?lang=it&tlang=en"}]
+        sample_video_metadata["automatic_captions"] = {
+            "en-orig": spoken,
+            "en": spoken + translated,
+            "fr": [{"ext": "vtt", "url": f"{address}?lang=en&tlang=fr"}],
+            "xx": [],
+        }
+        with patch("asyncio.create_subprocess_exec") as mock_subprocess:
+            mock_process = AsyncMock()
+            mock_process.returncode = 0
+            stdout = json.dumps(sample_video_metadata).encode()
+            mock_process.communicate = AsyncMock(return_value=(stdout, b""))
+            mock_subprocess.return_value = mock_process
+
+            url = "https://youtube.com/watch?v=dQw4w9WgXcQ"
+            result = await youtube_provider.get_info(url, include_subtitles=True)
+            without = await youtube_provider.get_info(url)
+
+        assert result["automatic_captions"] == [
+            {"language": "en", "auto_translated": False},
+            {"language": "fr", "auto_translated": True},
+        ]
+        # The other list keeps the manual subtitles only
+        assert len(result["subtitles"]) == 2
+        assert "automatic_captions" not in without
 
     @pytest.mark.asyncio
     async def test_get_info_with_subtitles(self, youtube_provider, sample_video_metadata):
@@ -1583,32 +1615,78 @@ class TestGetTranscript:
     """Tests for transcript extraction via subtitles/auto-captions."""
 
     @staticmethod
-    def _write_vtt_side_effect(write_on_flags):
-        """Build an _execute_with_retry stub writing a VTT per sub flag.
+    def _track(lang, translated_to=None):
+        """Formats of one caption track, as yt-dlp lists them."""
+        url = f"https://example.com/api/timedtext?lang={lang}"
+        if translated_to:
+            url += f"&tlang={translated_to}"
+        return [{"ext": ext, "url": f"{url}&fmt={ext}"} for ext in ("json3", "srt", "vtt")]
+
+    @classmethod
+    def _dubbed_video(cls):
+        """English video with an Italian dub: "en" and "it" end with a translation."""
+        return {
+            "id": "dQw4w9WgXcQ",
+            "webpage_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "formats": [
+                {"format_id": "sb0"},
+                {"format_id": "140-0", "language": "it", "language_preference": -1},
+                {"format_id": "140-1", "language": "en-US", "language_preference": 10},
+            ],
+            "subtitles": {},
+            "automatic_captions": {
+                "en-orig": cls._track("en"),
+                "en": cls._track("en") + cls._track("it", "en"),
+                "it": cls._track("en", "it") + cls._track("it"),
+                "it-orig": cls._track("it"),
+                "fr": cls._track("en", "fr") + cls._track("it", "fr"),
+                "pt-BR": cls._track("en", "pt-BR"),
+            },
+        }
+
+    @staticmethod
+    def _ytdlp(info, vtt=DEMO_TRANSCRIPT_VTT):
+        """Build an _execute_with_retry stub that behaves like yt-dlp.
 
         Args:
-            write_on_flags: Set of yt-dlp flags ("--write-subs",
-                "--write-auto-subs") for which the stub creates the file.
+            info: Metadata printed by --dump-json.
+            vtt: Content of the caption files it writes.
         """
         import subprocess as sp
 
         async def side_effect(cmd, timeout=None):
-            paths_dir = cmd[cmd.index("--paths") + 1]
-            lang = cmd[cmd.index("--sub-langs") + 1]
-            if any(flag in cmd for flag in write_on_flags):
-                vtt = Path(paths_dir) / f"transcript.{lang}.vtt"
-                vtt.write_text(DEMO_TRANSCRIPT_VTT)
+            if "--dump-json" in cmd:
+                return sp.CompletedProcess(cmd, 0, stdout=json.dumps(info).encode(), stderr=b"")
+            loaded = json.loads(Path(cmd[cmd.index("--load-info-json") + 1]).read_text())
+            kind = "subtitles" if "--write-subs" in cmd else "automatic_captions"
+            track = cmd[cmd.index("--sub-langs") + 1]
+            if track in loaded[kind]:
+                (Path(cmd[cmd.index("--paths") + 1]) / f"transcript.{track}.vtt").write_text(vtt)
             return sp.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
 
         return side_effect
 
+    async def _get(self, provider, info, vtt=DEMO_TRANSCRIPT_VTT, **kwargs):
+        """Call get_transcript, return its result and the downloaded tracks."""
+        with patch.object(
+            provider, "_execute_with_retry", side_effect=self._ytdlp(info, vtt)
+        ) as mock_exec:
+            result = await provider.get_transcript(
+                "https://youtube.com/watch?v=dQw4w9WgXcQ", **kwargs
+            )
+        commands = [call.args[0] for call in mock_exec.call_args_list]
+        assert ["--dump-json" in cmd for cmd in commands].count(True) == 1
+        assert "--dump-json" in commands[0]
+        assert "--no-playlist" in commands[0]
+        return result, [cmd[cmd.index("--sub-langs") + 1] for cmd in commands[1:]]
+
     @pytest.mark.asyncio
     async def test_manual_transcript_found(self, youtube_provider):
-        """Manual subtitles found on the first pass."""
+        """Manual subtitles come before the automatic ones in the same language."""
+        info = self._dubbed_video()
+        info["subtitles"] = {"en": self._track("en")}
         with patch.object(
-            youtube_provider,
-            "_execute_with_retry",
-            side_effect=self._write_vtt_side_effect({"--write-subs"}),
+            youtube_provider, "_execute_with_retry", side_effect=self._ytdlp(info)
         ) as mock_exec:
             result = await youtube_provider.get_transcript(
                 "https://youtube.com/watch?v=dQw4w9WgXcQ", lang="en"
@@ -1619,7 +1697,9 @@ class TestGetTranscript:
         assert len(result["segments"]) == 2
         assert result["segments"][0].text == "We're no strangers to love"
         assert "WEBVTT" in result["raw_vtt"]
-        assert mock_exec.call_count == 1
+        assert result["auto_translated"] is False
+        assert mock_exec.call_count == 2
+        assert "--write-subs" in mock_exec.call_args_list[1][0][0]
 
     @pytest.mark.asyncio
     async def test_fallback_to_auto_captions(self, youtube_provider):
@@ -1627,7 +1707,7 @@ class TestGetTranscript:
         with patch.object(
             youtube_provider,
             "_execute_with_retry",
-            side_effect=self._write_vtt_side_effect({"--write-auto-subs"}),
+            side_effect=self._ytdlp(self._dubbed_video()),
         ) as mock_exec:
             result = await youtube_provider.get_transcript(
                 "https://youtube.com/watch?v=dQw4w9WgXcQ", lang="en", source="any"
@@ -1635,10 +1715,7 @@ class TestGetTranscript:
 
         assert result["source"] == "auto"
         assert mock_exec.call_count == 2
-        first_cmd = mock_exec.call_args_list[0][0][0]
-        second_cmd = mock_exec.call_args_list[1][0][0]
-        assert "--write-subs" in first_cmd
-        assert "--write-auto-subs" in second_cmd
+        assert "--write-auto-subs" in mock_exec.call_args_list[1][0][0]
 
     @pytest.mark.asyncio
     async def test_manual_only_does_not_fall_back(self, youtube_provider):
@@ -1647,7 +1724,7 @@ class TestGetTranscript:
             patch.object(
                 youtube_provider,
                 "_execute_with_retry",
-                side_effect=self._write_vtt_side_effect(set()),
+                side_effect=self._ytdlp(self._dubbed_video()),
             ) as mock_exec,
             pytest.raises(TranscriptNotFoundError, match="manual transcript"),
         ):
@@ -1664,26 +1741,24 @@ class TestGetTranscript:
             patch.object(
                 youtube_provider,
                 "_execute_with_retry",
-                side_effect=self._write_vtt_side_effect(set()),
-            ),
-            pytest.raises(TranscriptNotFoundError, match="language 'it'"),
+                side_effect=self._ytdlp(self._dubbed_video()),
+            ) as mock_exec,
+            pytest.raises(TranscriptNotFoundError, match="language 'de'"),
         ):
             await youtube_provider.get_transcript(
-                "https://youtube.com/watch?v=dQw4w9WgXcQ", lang="it"
+                "https://youtube.com/watch?v=dQw4w9WgXcQ", lang="de"
             )
+
+        assert mock_exec.call_count == 1
 
     @pytest.mark.asyncio
     async def test_empty_vtt_treated_as_missing(self, youtube_provider):
         """A VTT without cues (header only) counts as no transcript."""
-        import subprocess as sp
-
-        async def write_empty(cmd, timeout=None):
-            paths_dir = cmd[cmd.index("--paths") + 1]
-            (Path(paths_dir) / "transcript.en.vtt").write_text("WEBVTT\n")
-            return sp.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
-
+        info = self._dubbed_video()
         with (
-            patch.object(youtube_provider, "_execute_with_retry", side_effect=write_empty),
+            patch.object(
+                youtube_provider, "_execute_with_retry", side_effect=self._ytdlp(info, "WEBVTT\n")
+            ),
             pytest.raises(TranscriptNotFoundError),
         ):
             await youtube_provider.get_transcript(
@@ -1699,11 +1774,156 @@ class TestGetTranscript:
     @pytest.mark.asyncio
     async def test_cookie_validation_called(self, youtube_provider, mock_cookie_service):
         """Cookie validation runs before fetching the transcript."""
-        with patch.object(
-            youtube_provider,
-            "_execute_with_retry",
-            side_effect=self._write_vtt_side_effect({"--write-subs"}),
-        ):
-            await youtube_provider.get_transcript("https://youtube.com/watch?v=dQw4w9WgXcQ")
+        await self._get(youtube_provider, self._dubbed_video())
 
         mock_cookie_service.validate_cookie.assert_awaited_once_with("youtube")
+
+    @pytest.mark.parametrize(
+        "lang,track,translated,in_video_language",
+        [
+            ("en", "en-orig", False, True),
+            ("EN", "en-orig", False, True),
+            ("en-orig", "en-orig", False, True),
+            ("it", "it-orig", False, False),
+            ("fr", "fr", True, False),
+            ("pt-br", "pt-BR", True, False),
+        ],
+    )
+    @pytest.mark.parametrize("source", ["any", "auto"])
+    @pytest.mark.asyncio
+    async def test_automatic_track(
+        self, youtube_provider, source, lang, track, translated, in_video_language
+    ):
+        """The recognized speech comes before a translation, and only one track is fetched."""
+        result, tracks = await self._get(
+            youtube_provider, self._dubbed_video(), lang=lang, source=source
+        )
+
+        assert tracks == [track]
+        assert result["lang"] == lang
+        assert result["source"] == "auto"
+        assert result["auto_translated"] is translated
+        assert result["video_language"] == "en-US"
+        assert result["in_video_language"] is in_video_language
+
+    @pytest.mark.asyncio
+    async def test_empty_manual_track_falls_back(self, youtube_provider):
+        """An empty manual track is skipped, and one automatic track is tried."""
+        info = self._dubbed_video()
+        info["subtitles"] = {"en": self._track("en")}
+        with (
+            patch.object(
+                youtube_provider, "_execute_with_retry", side_effect=self._ytdlp(info, "WEBVTT\n")
+            ) as mock_exec,
+            pytest.raises(TranscriptNotFoundError),
+        ):
+            await youtube_provider.get_transcript(
+                "https://youtube.com/watch?v=dQw4w9WgXcQ", lang="en"
+            )
+
+        assert mock_exec.call_count == 3
+
+    @pytest.mark.parametrize("lang", ["en-gb-orig", "de-orig"])
+    @pytest.mark.asyncio
+    async def test_missing_original_track(self, youtube_provider, lang):
+        """An explicit "-orig" track is never replaced by a translation."""
+        info = self._dubbed_video()
+        info["automatic_captions"]["de"] = self._track("en", "de")
+        with pytest.raises(TranscriptNotFoundError):
+            await self._get(youtube_provider, info, lang=lang)
+
+    @pytest.mark.parametrize(
+        "formats,expected",
+        [
+            ([("en", None), (None, None)], "en"),
+            ([("en", -1), ("en", None)], "en"),
+            ([("en", -1), ("it", -1)], None),
+            ([("en", 5), ("it", -1)], None),
+            ([("it", 10), ("en", -1)], "it"),
+            ([(None, None)], None),
+            ([("e\nn", 10)], None),
+            ([], None),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_video_language(self, youtube_provider, formats, expected):
+        """The language of the video comes from its formats, or is unknown."""
+        info = {
+            "formats": [{"language": lang, "language_preference": pref} for lang, pref in formats],
+            "automatic_captions": {"en-orig": self._track("en"), "en": self._track("en")},
+        }
+
+        result, _ = await self._get(youtube_provider, info)
+
+        assert result["video_language"] == expected
+        assert result["in_video_language"] is (None if expected is None else expected == "en")
+
+    @pytest.mark.asyncio
+    async def test_dubbed_video_with_one_listed_language(self, youtube_provider):
+        """More recognized languages than audio tracks: the original is unknown."""
+        info = self._dubbed_video()
+        info["formats"] = [{"language": "it", "language_preference": 5}]
+
+        result, _ = await self._get(youtube_provider, info, lang="it")
+
+        assert result["video_language"] is None
+        assert result["in_video_language"] is None
+
+    @pytest.mark.asyncio
+    async def test_translation_of_the_downloaded_entry(self, youtube_provider):
+        """With more entries for a language, the last VTT one counts, as for yt-dlp."""
+        info = {"automatic_captions": {"en": self._track("en") + self._track("it", "en")}}
+
+        result, _ = await self._get(youtube_provider, info)
+
+        assert result["auto_translated"] is True
+
+    @pytest.mark.asyncio
+    async def test_translation_unknown(self, youtube_provider):
+        """Without a readable address the translation is unknown, not excluded."""
+        info = {"automatic_captions": {"en": [{"ext": "vtt", "url": "https://example.com/x"}]}}
+
+        result, _ = await self._get(youtube_provider, info)
+
+        assert result["auto_translated"] is None
+
+    @pytest.mark.parametrize(
+        "lang,source,listed",
+        [
+            ("it-en", "any", True),
+            ("it-en", "auto", True),
+            ("it-en", "manual", False),
+            ("en-orig", "any", False),
+            ("en", "any", False),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_translations_of_manual_subtitles(self, youtube_provider, lang, source, listed):
+        """yt-dlp lists "it-en" only if asked, and it is asked only when needed."""
+        info = {
+            "subtitles": {"it-en": self._track("en"), "en": self._track("en")},
+            "automatic_captions": {"en-orig": self._track("en")},
+        }
+        with (
+            patch.object(
+                youtube_provider, "_execute_with_retry", side_effect=self._ytdlp(info)
+            ) as mock_exec,
+            contextlib.suppress(TranscriptNotFoundError),
+        ):
+            await youtube_provider.get_transcript(
+                "https://youtube.com/watch?v=dQw4w9WgXcQ", lang=lang, source=source
+            )
+
+        assert ("--write-auto-subs" in mock_exec.call_args_list[0][0][0]) is listed
+
+    @pytest.mark.asyncio
+    async def test_unreadable_metadata(self, youtube_provider):
+        """Output that is not JSON is a download error."""
+        import subprocess as sp
+
+        result = sp.CompletedProcess([], 0, stdout=b"not json", stderr=b"")
+        with (
+            patch.object(youtube_provider, "_execute_with_retry", return_value=result),
+            pytest.raises(DownloadError, match="parse"),
+        ):
+            await youtube_provider.get_transcript("https://youtube.com/watch?v=dQw4w9WgXcQ")

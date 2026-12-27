@@ -22,3 +22,5 @@ contract stays parked (IDEA-002) until real demand.
 - The core image stays lean and GPU-free
 - Caption-less videos need an external pipeline (documented recipe)
 - The VTT parser must dedupe YouTube auto-caption rolling cues
+- Automatic captions exist also as translations: the recognized speech comes
+  first, and a translation is served only marked as such (BUG-012)

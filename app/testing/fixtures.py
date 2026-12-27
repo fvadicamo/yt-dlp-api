@@ -6,6 +6,14 @@ making actual requests to YouTube. Used when APP_TESTING_TEST_MODE=true.
 
 from typing import Any, Dict, List
 
+# Automatic captions as yt-dlp lists them: the recognized speech with and
+# without the "-orig" suffix, and a translation, whose address has "tlang"
+DEMO_AUTOMATIC_CAPTIONS: Dict[str, List[Dict[str, str]]] = {
+    "en-orig": [{"ext": "vtt", "url": "https://example.com/api/timedtext?lang=en&fmt=vtt"}],
+    "en": [{"ext": "vtt", "url": "https://example.com/api/timedtext?lang=en&fmt=vtt"}],
+    "fr": [{"ext": "vtt", "url": "https://example.com/api/timedtext?lang=en&tlang=fr&fmt=vtt"}],
+}
+
 # Demo video: Rick Astley - Never Gonna Give You Up
 RICK_ASTLEY_VIDEO: Dict[str, Any] = {
     "id": "dQw4w9WgXcQ",
@@ -69,14 +77,16 @@ RICK_ASTLEY_VIDEO: Dict[str, Any] = {
             "vcodec": None,
             "acodec": "mp4a.40.2",
             "abr": 128,
+            "language": "en",
+            "language_preference": -1,
         },
     ],
     "subtitles": {
         "en": [
-            {"ext": "vtt", "url": "https://example.com/subtitles/en.vtt"},
+            {"ext": "vtt", "url": "https://example.com/api/timedtext?lang=en&fmt=vtt"},
         ],
     },
-    "automatic_captions": {},
+    "automatic_captions": DEMO_AUTOMATIC_CAPTIONS,
     "categories": ["Music"],
     "tags": ["Rick Astley", "Never Gonna Give You Up", "Music Video"],
 }
@@ -120,10 +130,12 @@ ME_AT_ZOO_VIDEO: Dict[str, Any] = {
             "vcodec": None,
             "acodec": "mp4a.40.2",
             "abr": 128,
+            "language": "en",
+            "language_preference": -1,
         },
     ],
     "subtitles": {},
-    "automatic_captions": {},
+    "automatic_captions": DEMO_AUTOMATIC_CAPTIONS,
     "categories": ["People & Blogs"],
     "tags": ["zoo", "elephant"],
 }

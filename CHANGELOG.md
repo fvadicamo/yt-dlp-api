@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Correct times and text in transcripts, and a mark on automatic translations.
+
+### Added
+
+- `/api/v1/transcript` tells which language it is giving, with three new JSON
+  fields, `null` when unknown: `auto_translated` (YouTube translated the text),
+  `video_language` (language of the original audio) and `in_video_language`
+  (false for translations into another language and for dubbed audio). The
+  `text`, `srt` and `vtt` formats carry them as `X-Transcript-Auto-Translated`,
+  `X-Transcript-Video-Language` and `X-Transcript-In-Video-Language` headers,
+  left out when unknown
+- `/api/v1/info?include_subtitles=true` lists the automatic captions in a new
+  field, `automatic_captions`, one entry per language, with `auto_translated`
+  to tell the recognized speech from the translations. `subtitles` still holds
+  the manual ones only
+
+### Fixed
+
+- In automatic captions some segments lasted 0.01 seconds and started when the
+  line had already been spoken: always the first one, and about 8% of them in
+  the worst file measured. Each segment now has the time of its line. `srt` had the
+  same error
+- Some lines of the automatic captions, those before a pause, were missing from
+  the transcript. They are back, so `segment_count` and `text` can grow for a
+  video already transcribed
+- HTML entities stayed in the text (`&gt;&gt;`, `&amp;`, `&nbsp;`). They are now
+  decoded, and `&nbsp;` becomes a normal space. `fmt=vtt` still returns the
+  file as YouTube gives it
+- On a dubbed video the automatic captions of a language could be a translation
+  even when YouTube had recognized that language from an audio track. The
+  recognized speech now comes first
+- With a playlist in the URL, `/api/v1/transcript` went through the whole
+  playlist. It now reads only the video of the request
+
+### Changed
+
+- `/api/v1/transcript` extracts the video once and downloads one caption track.
+  Without manual subtitles it used to extract the video twice
+
 ## [0.2.9] - 2026-12-26
 
 The API key is now required everywhere the documentation says so. Upgrading is

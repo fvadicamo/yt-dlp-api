@@ -1199,6 +1199,27 @@ class TestTranscriptEndpoint:
         assert response.status_code == 200
         assert response.text.startswith("WEBVTT")
 
+    @pytest.mark.parametrize("fmt", ["json", "text", "srt", "vtt"])
+    def test_transcript_unknown_language_fields(
+        self, app: FastAPI, mock_provider_manager: MagicMock, fmt: str
+    ) -> None:
+        """What the provider does not know is null in JSON and has no header."""
+        mock_provider = MagicMock()
+        mock_provider.get_transcript = AsyncMock(return_value=self._demo_transcript())
+        mock_provider_manager.get_provider_for_url.return_value = mock_provider
+
+        response = self._client(app, mock_provider_manager).get(
+            "/api/v1/transcript",
+            params={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "fmt": fmt},
+        )
+
+        assert not [name for name in response.headers if name.startswith("x-transcript")]
+        if fmt == "json":
+            data = response.json()
+            assert data["auto_translated"] is None
+            assert data["video_language"] is None
+            assert data["in_video_language"] is None
+
     def test_transcript_not_found(self, app: FastAPI, mock_provider_manager: MagicMock) -> None:
         """Missing captions map to 404 TRANSCRIPT_NOT_FOUND."""
         from app.providers.exceptions import TranscriptNotFoundError

@@ -91,6 +91,16 @@ curl -H "X-API-Key: your-api-key" \
 
 Parameters: `lang` (default `en`), `source` (`manual` subtitles, `auto` captions, or `any`: manual first with auto fallback), `fmt` (`json`, `text`, `srt`, `vtt`). Returns 404 `TRANSCRIPT_NOT_FOUND` when the language has no captions.
 
+The text is always in the requested language. When YouTube has only an automatic translation for it, you get the translation, and the response says so:
+
+| JSON field | Header (`text`, `srt`, `vtt`) | Meaning |
+|------------|-------------------------------|---------|
+| `auto_translated` | `X-Transcript-Auto-Translated` | YouTube translated the text automatically |
+| `video_language` | `X-Transcript-Video-Language` | Language of the original audio, e.g. `en-US` |
+| `in_video_language` | `X-Transcript-In-Video-Language` | `lang` is the language of the original audio. False also for the captions of a dubbed audio track |
+
+An unknown value is `null` in JSON and has no header. To see which languages a video has, call `/api/v1/info` with `include_subtitles=true`: `subtitles` lists the manual ones, `automatic_captions` the automatic ones.
+
 ### Get video info
 
 ```bash

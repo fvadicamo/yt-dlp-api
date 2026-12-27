@@ -8,6 +8,7 @@ import subprocess  # nosec B404 - subprocess used for returning CompletedProcess
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import parse_qs, urlsplit
 
 import structlog
 
@@ -26,10 +27,68 @@ from app.utils.transcript import parse_vtt
 
 logger = structlog.get_logger(__name__)
 
+# yt-dlp lists what YouTube recognized from an audio track as "<lang>-orig"
+ORIGINAL_SUFFIX = "-orig"
+
+# yt-dlp gives this language_preference to the original audio of a dubbed video
+ORIGINAL_LANGUAGE_PREFERENCE = 10
+
 
 def _is_test_mode() -> bool:
     """Check if test mode is enabled via environment variable."""
     return os.environ.get("APP_TESTING_TEST_MODE", "").lower() in ("true", "1", "yes")
+
+
+def _find_track(tracks: Dict, lang: str, automatic: bool = False) -> Optional[str]:
+    """Return the key of the caption track for a language, None if there is none.
+
+    For automatic captions the recognized speech comes first: on a dubbed video
+    "<lang>" can be a translation of another audio track even when "<lang>-orig"
+    exists.
+    """
+    wanted = [f"{lang}{ORIGINAL_SUFFIX}", lang] if automatic else [lang]
+    keys = {key.lower(): key for key, formats in tracks.items() if formats}
+    return next((keys[name.lower()] for name in wanted if name.lower() in keys), None)
+
+
+def _is_translated(formats: List[Dict]) -> Optional[bool]:
+    """Tell whether YouTube translates this caption track, None if unknown.
+
+    The track address says it: "tlang" is the language to translate into.
+    """
+    # The same entry that yt-dlp downloads: the last VTT one
+    vtt = [entry for entry in formats if entry.get("ext") == "vtt"]
+    query = parse_qs(urlsplit((vtt or formats)[-1].get("url") or "").query)
+    if "tlang" in query:
+        return True
+    return False if "lang" in query else None
+
+
+def _video_language(info: Dict) -> Optional[str]:
+    """Return the language of the original audio of a video, None if unknown."""
+    formats = info.get("formats") or []
+    languages = {fmt["language"] for fmt in formats if fmt.get("language")}
+    original = {
+        fmt["language"]
+        for fmt in formats
+        if fmt.get("language") and fmt.get("language_preference") == ORIGINAL_LANGUAGE_PREFERENCE
+    }
+    if not original:
+        # A single language is the original one, unless the captions show that
+        # there are more audio tracks than those listed
+        captions = info.get("automatic_captions") or {}
+        if sum(track.endswith(ORIGINAL_SUFFIX) for track in captions) > 1:
+            return None
+        original = languages
+    if len(original) != 1:
+        return None
+    language = str(original.pop())
+    return language if re.fullmatch(r"[A-Za-z0-9-]+", language) else None
+
+
+def _same_language(first: str, second: str) -> bool:
+    """Compare two language codes without the region or script ("pt-BR", "pt")."""
+    return first.split("-")[0].lower() == second.split("-")[0].lower()
 
 
 class YouTubeProvider(VideoProvider):
@@ -196,6 +255,10 @@ class YouTubeProvider(VideoProvider):
             # Add subtitles if requested
             if include_subtitles and "subtitles" in info:
                 video_info["subtitles"] = self._parse_subtitles(info.get("subtitles", {}))
+            if include_subtitles and "automatic_captions" in info:
+                video_info["automatic_captions"] = self._parse_automatic_captions(
+                    info["automatic_captions"] or {}
+                )
 
             logger.info("Video info extracted successfully", video_id=video_id)
             return video_info
@@ -293,6 +356,26 @@ class YouTubeProvider(VideoProvider):
 
         return parsed_subtitles
 
+    def _parse_automatic_captions(self, captions: Dict) -> List[Dict]:
+        """
+        List the automatic captions, one entry per language.
+
+        Args:
+            captions: Automatic captions dictionary from yt-dlp
+
+        Returns:
+            List of languages, each telling whether it is a translation
+        """
+        languages = dict.fromkeys(track.removesuffix(ORIGINAL_SUFFIX) for track in captions)
+        parsed_captions = []
+        for lang in languages:
+            track = _find_track(captions, lang, automatic=True)
+            if track is not None:
+                parsed_captions.append(
+                    {"language": lang, "auto_translated": _is_translated(captions[track])}
+                )
+        return parsed_captions
+
     async def list_formats(self, url: str) -> List[VideoFormat]:
         """
         List all available formats.
@@ -379,9 +462,10 @@ class YouTubeProvider(VideoProvider):
         """
         Fetch the transcript of a video from its subtitles or auto-captions.
 
-        Runs yt-dlp with --skip-download to fetch the subtitle track only,
-        preferring manual subtitles and falling back to auto-generated
-        captions when source is "any".
+        Extracts the video once, chooses the track for the language and
+        downloads only that one, preferring manual subtitles and falling back
+        to auto-generated captions when source is "any". A track in another
+        language is never returned in its place.
 
         Args:
             url: YouTube video URL
@@ -390,7 +474,8 @@ class YouTubeProvider(VideoProvider):
 
         Returns:
             Dictionary with video_id, lang, source, segments (list of
-            TranscriptSegment) and raw_vtt content.
+            TranscriptSegment), raw_vtt content, and three values that are None
+            when unknown: auto_translated, video_language, in_video_language.
 
         Raises:
             InvalidURLError: If URL is invalid
@@ -416,53 +501,128 @@ class YouTubeProvider(VideoProvider):
         )
 
         attempts = ["manual", "auto"] if source == "any" else [source]
+        info = await self._extract_captions(url, lang, source)
+        video_language = _video_language(info)
 
         with tempfile.TemporaryDirectory(prefix="transcript-") as tmpdir:
             for attempt_source in attempts:
-                subs_flag = "--write-subs" if attempt_source == "manual" else "--write-auto-subs"
-                cmd = [
-                    *ytdlp_command(),
-                    "--skip-download",
-                    subs_flag,
-                    "--sub-langs",
-                    lang,
-                    "--sub-format",
-                    "vtt",
-                    "--paths",
-                    tmpdir,
-                    "--output",
-                    "transcript.%(ext)s",
-                    "--cookies",
-                    self.cookie_path,
-                    url,
-                ]
+                kind = "subtitles" if attempt_source == "manual" else "automatic_captions"
+                tracks = info.get(kind) or {}
+                track = _find_track(tracks, lang, automatic=attempt_source == "auto")
+                if track is None:
+                    continue
 
-                await self._execute_with_retry(cmd, timeout=30.0)
+                content = await self._fetch_track(info, kind, track, Path(tmpdir) / kind)
+                segments = parse_vtt(content)
+                if not segments:
+                    # Empty track: try the next source
+                    continue
 
-                # Subtitle files land as transcript.<lang>.vtt
-                for vtt_file in sorted(Path(tmpdir).glob("transcript*.vtt")):
-                    content = vtt_file.read_text(encoding="utf-8", errors="replace")
-                    segments = parse_vtt(content)
-                    if segments:
-                        logger.info(
-                            "transcript_retrieved",
-                            video_id=video_id,
-                            lang=lang,
-                            source=attempt_source,
-                            segment_count=len(segments),
-                        )
-                        return {
-                            "video_id": video_id,
-                            "lang": lang,
-                            "source": attempt_source,
-                            "segments": segments,
-                            "raw_vtt": content,
-                        }
-                    # Empty transcript file: remove before the fallback pass
-                    vtt_file.unlink()
+                logger.info(
+                    "transcript_retrieved",
+                    video_id=video_id,
+                    lang=lang,
+                    source=attempt_source,
+                    track=track,
+                    segment_count=len(segments),
+                )
+                return {
+                    "video_id": video_id,
+                    "lang": lang,
+                    "source": attempt_source,
+                    "auto_translated": _is_translated(tracks[track]),
+                    "video_language": video_language,
+                    "in_video_language": (
+                        _same_language(lang, video_language) if video_language else None
+                    ),
+                    "segments": segments,
+                    "raw_vtt": content,
+                }
 
         wanted = "transcript" if source == "any" else f"{source} transcript"
         raise TranscriptNotFoundError(f"No {wanted} available for language '{lang}'")
+
+    async def _extract_captions(self, url: str, lang: str, source: str) -> Dict:
+        """
+        Extract the video metadata, which lists every caption track.
+
+        Args:
+            url: YouTube video URL
+            lang: Requested language code
+            source: "manual", "auto", or "any"
+
+        Returns:
+            yt-dlp metadata of the video
+
+        Raises:
+            DownloadError: If yt-dlp fails or its output cannot be parsed
+        """
+        # A URL with a playlist prints one JSON per video, and the request is for one
+        cmd = [*ytdlp_command(), "--dump-json", "--skip-download", "--no-playlist"]
+        # Translations of the manual subtitles ("it-en": Italian from English) are
+        # listed only on request: on a video with many subtitles they are thousands
+        if source != "manual" and "-" in lang and not lang.lower().endswith(ORIGINAL_SUFFIX):
+            cmd.append("--write-auto-subs")
+        cmd += ["--cookies", self.cookie_path, url]
+
+        result = await self._execute_with_retry(cmd, timeout=30.0)
+        try:
+            info: Dict = json.loads(result.stdout.decode())
+        except json.JSONDecodeError as e:
+            logger.error("Failed to parse yt-dlp output", error=str(e))
+            raise DownloadError(f"Failed to parse video info: {str(e)}")
+        return info
+
+    async def _fetch_track(self, info: Dict, kind: str, track: str, directory: Path) -> str:
+        """
+        Download one caption track of an already extracted video.
+
+        Args:
+            info: yt-dlp metadata of the video
+            kind: "subtitles" or "automatic_captions"
+            track: Key of the track in info[kind]
+            directory: Directory to create for the files of this download
+
+        Returns:
+            Raw VTT content, empty if yt-dlp wrote no VTT file
+
+        Raises:
+            DownloadError: If yt-dlp fails
+        """
+        directory.mkdir()
+        # Without webpage_url yt-dlp cannot extract the video again on its own when
+        # the track fails, which would double the requests after an HTTP 429
+        reduced = {key: value for key, value in info.items() if key != "webpage_url"}
+        reduced.update({"subtitles": {}, "automatic_captions": {}})
+        reduced[kind] = {track: info[kind][track]}
+        info_file = directory / "info.json"
+        info_file.write_text(json.dumps(reduced), encoding="utf-8")
+
+        cmd = [
+            *ytdlp_command(),
+            "--load-info-json",
+            str(info_file),
+            # Without it, and without webpage_url, a refused track gives no message
+            "--abort-on-error",
+            "--skip-download",
+            "--write-subs" if kind == "subtitles" else "--write-auto-subs",
+            "--sub-langs",
+            track,
+            "--sub-format",
+            "vtt",
+            "--paths",
+            str(directory),
+            "--output",
+            "transcript.%(ext)s",
+            "--cookies",
+            self.cookie_path,
+        ]
+        await self._execute_with_retry(cmd, timeout=30.0)
+
+        # The file lands as transcript.<track>.vtt
+        for vtt_file in directory.glob("transcript*.vtt"):
+            return vtt_file.read_text(encoding="utf-8", errors="replace")
+        return ""
 
     async def download(  # noqa: C901
         self,
