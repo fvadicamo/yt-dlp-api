@@ -1,6 +1,21 @@
 """Tests for WebVTT transcript parsing and rendering utilities."""
 
+from pathlib import Path
+
+import pytest
+
 from app.utils.transcript import TranscriptSegment, parse_vtt, segments_to_srt, segments_to_text
+
+CAPTIONS_DIR = Path(__file__).parent.parent / "fixtures" / "captions"
+
+# Read by hand from auto.it.vtt: the timing line above the words, not the
+# 10 ms frame that repeats them
+AUTO_IT_SEGMENTS = [
+    (1.0, 3.0, "il gatto dorme perché"),
+    (3.01, 5.5, "fuori piove forte"),
+    (9.0, 10.5, ">> davvero?"),
+    (12.25, 14.0, "sì, pane & burro"),
+]
 
 SIMPLE_VTT = """WEBVTT
 
@@ -84,6 +99,71 @@ class TestParseVtt:
 
         assert len(segments) == 1
         assert segments[0].text == "Hello there"
+
+
+class TestCaptionFiles:
+    """Files with the shape of the YouTube ones."""
+
+    def test_automatic_captions(self):
+        """Every line has the time it is spoken at, also before the screen is cleared."""
+        content = (CAPTIONS_DIR / "auto.it.vtt").read_text(encoding="utf-8")
+        assert "\n \n" in content, "the lines made of one space are gone from the file"
+
+        segments = parse_vtt(content)
+
+        assert [(s.start, s.end, s.text) for s in segments] == AUTO_IT_SEGMENTS
+        assert segments_to_srt(segments).startswith(
+            "1\n00:00:01,000 --> 00:00:03,000\nil gatto dorme perché\n\n2\n00:00:03,010 -->"
+        )
+
+    def test_manual_subtitles(self):
+        """Character references are decoded after the tags are removed."""
+        content = (CAPTIONS_DIR / "manual.en.vtt").read_text(encoding="utf-8")
+
+        segments = parse_vtt(content)
+
+        assert [(s.start, s.end, s.text) for s in segments] == [
+            (0.5, 4.0, "The kettle is on the table, next to the blue cup."),
+            (4.0, 8.25, "Tom & Anna say 2 < 3, and <b> is not a tag."),
+            (3602.0, 3605.75, "That was all."),
+        ]
+
+    @pytest.mark.parametrize("newline", ["\r\n", "\r"])
+    def test_other_line_endings(self, newline):
+        """The three line endings that WebVTT allows give the same segments."""
+        content = (CAPTIONS_DIR / "auto.it.vtt").read_text(encoding="utf-8")
+
+        segments = parse_vtt(content.replace("\n", newline))
+
+        assert [(s.start, s.end, s.text) for s in segments] == AUTO_IT_SEGMENTS
+
+    def test_cues_separated_by_a_line_with_a_space(self):
+        """A timing line starts a new cue even without an empty line before it."""
+        segments = parse_vtt(SIMPLE_VTT.replace("\n\n", "\n \n"))
+
+        assert [(s.start, s.end) for s in segments] == [(0.0, 2.5), (2.5, 5.0)]
+
+    def test_long_video_and_indented_timing_line(self):
+        """Hours can have more than two digits, and spaces can come first."""
+        vtt = "WEBVTT\n\n  100:00:01.000 --> 100:00:02.500\nstill here\n"
+
+        assert [(s.start, s.end) for s in parse_vtt(vtt)] == [(360001.0, 360002.5)]
+
+    @pytest.mark.parametrize("start,count", [("02.000", 1), ("01.900", 1), ("02.001", 2)])
+    def test_line_spoken_again_after_a_pause(self, start, count):
+        """The same line is dropped while it stays on screen, not after a pause."""
+        vtt = (
+            "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nNo.\n\n"
+            f"00:00:{start} --> 00:00:04.000\nNo.\n"
+        )
+
+        assert [s.text for s in parse_vtt(vtt)] == ["No."] * count
+
+    def test_encoded_line_break_stays_in_the_segment(self):
+        """An encoded line break cannot add a line to the text or a cue to the SRT."""
+        vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\none&#10;&#10;2&#13;two\n"
+
+        assert [s.text for s in parse_vtt(vtt)] == ["one  2 two"]
 
 
 class TestRenderers:

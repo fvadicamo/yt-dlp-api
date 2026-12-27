@@ -42,6 +42,20 @@ class SubtitleResponse(BaseModel):
     auto_generated: bool = Field(..., examples=[False])
 
 
+class AutomaticCaptionResponse(BaseModel):
+    """Language available as automatic captions."""
+
+    language: str = Field(..., examples=["en"])
+    auto_translated: Optional[bool] = Field(
+        None,
+        description=(
+            "False: speech recognized from an audio track of the video. "
+            "True: automatic translation. Null: unknown"
+        ),
+        examples=[False],
+    )
+
+
 class VideoInfoResponse(BaseModel):
     """Video metadata response."""
 
@@ -58,7 +72,13 @@ class VideoInfoResponse(BaseModel):
         ..., examples=["Official music video for Rick Astley - Never Gonna Give You Up"]
     )
     formats: Optional[List[VideoFormatResponse]] = None
-    subtitles: Optional[List[SubtitleResponse]] = None
+    subtitles: Optional[List[SubtitleResponse]] = Field(
+        default=None, description="Manual subtitles only, with include_subtitles=true"
+    )
+    automatic_captions: Optional[List[AutomaticCaptionResponse]] = Field(
+        default=None,
+        description="Automatic captions, one entry per language, with include_subtitles=true",
+    )
 
 
 class FormatsResponse(BaseModel):
@@ -91,6 +111,24 @@ class TranscriptResponse(BaseModel):
     lang: str = Field(..., examples=["en"])
     source: Literal["manual", "auto"] = Field(
         ..., description="Whether the transcript comes from manual subtitles or auto-captions"
+    )
+    auto_translated: Optional[bool] = Field(
+        None,
+        description="Whether YouTube translated the text automatically. Null: unknown",
+        examples=[False],
+    )
+    video_language: Optional[str] = Field(
+        None,
+        description="Language of the original audio of the video. Null: unknown",
+        examples=["en"],
+    )
+    in_video_language: Optional[bool] = Field(
+        None,
+        description=(
+            "Whether lang is the language of the original audio. False also for the "
+            "captions of a dubbed audio track. Null: unknown"
+        ),
+        examples=[True],
     )
     segment_count: int = Field(..., examples=[42])
     segments: List[TranscriptSegmentResponse]

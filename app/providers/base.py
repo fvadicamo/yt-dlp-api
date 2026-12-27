@@ -111,7 +111,9 @@ class VideoProvider(ABC):
                 (manual first, auto-captions as fallback)
 
         Returns:
-            Dictionary with video_id, lang, source and segments
+            Dictionary with video_id, lang, source, segments and raw_vtt.
+            A provider can add auto_translated, video_language and
+            in_video_language, None when unknown
 
         Raises:
             InvalidURLError: If URL is invalid

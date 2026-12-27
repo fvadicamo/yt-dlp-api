@@ -337,6 +337,8 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        # A browser hides from the page every other response header
+        expose_headers=list(transcript.LANGUAGE_HEADERS),
     )
 
     # Add metrics middleware (before rate limiting to capture all requests)

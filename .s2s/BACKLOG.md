@@ -1,6 +1,6 @@
 # yt-dlp-api Backlog
 
-**Updated**: 2026-12-26
+**Updated**: 2026-12-27
 **Format**: Single markdown file for tracking work items
 
 ---
@@ -121,6 +121,22 @@ without that check.
       yt-dlp version it is about to ship, before pushing
 - [ ] `TemplateProcessor.validate_output_path`, used only by tests, removed or
       used by the provider
+
+### DEBT-013: a line spoken twice without a pause appears once in the transcript
+
+**Status**: planned | **Created**: 2026-12-27
+
+**Context**: Left over from BUG-012. `parse_vtt` drops a line that the previous
+cue already had, because automatic captions repeat it on screen. After a pause
+the line is kept. Without a pause it is not: two manual cues with the same text
+("No." and again "No."), the second starting when the first ends, give one
+segment. It never happens in the real files measured. In the one with manual
+subtitles most cues have no pause between them, so the times alone cannot tell a
+repeated line from one that stays on screen.
+
+**Acceptance Criteria**:
+- [ ] The repetition is dropped only where the captions scroll, and a line that
+      is really spoken twice stays twice
 
 ### TECH-011: a pass against real YouTube with logged-in cookies
 
@@ -255,6 +271,30 @@ transcript endpoint can fall back to a config-declared external service.
 ---
 
 ## Completed
+
+### BUG-012: transcripts with wrong times, encoded characters and unmarked translations
+
+**Status**: completed | **Created**: 2026-12-27 | **Completed**: 2026-12-27
+
+**Context**: Four defects, all answered with a 200. The parser took the line made
+of one space that YouTube writes in many cues for the end of the cue: the words
+lost their time, and some lines disappeared. HTML entities were not decoded. On
+a dubbed video yt-dlp lists a translation under the plain language code, after
+the recognized speech, and picks the last entry: the provider now chooses the
+"-orig" track itself. `/info` did not mention the automatic captions.
+
+The language of the video comes from the formats (`language_preference` 10, or
+the only language there is). A translation is recognized from the `tlang`
+parameter of the track address.
+
+**Acceptance Criteria**:
+- [x] Times and lines checked against real files, with invented text in the
+      test fixtures
+- [x] One extraction and one track per request, checked with the real yt-dlp on
+      a local server. A second track only when the manual subtitles are empty
+- [x] A translation is marked in JSON and in the headers of the other formats
+- [x] `subtitles` in `/info` unchanged, automatic captions in a field of their own
+- [x] Each correction removed in turn, with a test turning red
 
 ### BUG-011: the API key was not required everywhere
 

@@ -4,7 +4,7 @@ Exposes video transcripts (manual subtitles or auto-captions) as timed
 segments, plain text, SRT or raw VTT, without downloading any media.
 """
 
-from typing import Any
+from typing import Any, Dict
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -36,6 +36,13 @@ _MEDIA_TYPES = {
     "vtt": "text/vtt; charset=utf-8",
 }
 
+# Headers that carry the language fields where the body has no fields
+LANGUAGE_HEADERS = {
+    "X-Transcript-Auto-Translated": "auto_translated",
+    "X-Transcript-Video-Language": "video_language",
+    "X-Transcript-In-Video-Language": "in_video_language",
+}
+
 
 # Dependency placeholder for provider manager
 async def get_provider_manager() -> ProviderManager:
@@ -43,21 +50,38 @@ async def get_provider_manager() -> ProviderManager:
     raise NotImplementedError("Provider manager dependency not configured")
 
 
+def _language_headers(transcript: dict) -> Dict[str, str]:
+    """Return the language fields as headers, without the unknown ones."""
+    headers = {}
+    for name, field in LANGUAGE_HEADERS.items():
+        value = transcript.get(field)
+        if value is not None:
+            headers[name] = str(value).lower() if isinstance(value, bool) else value
+    return headers
+
+
 def _render_transcript(fmt: str, transcript: dict) -> Any:
     """Render a provider transcript payload in the requested format."""
     segments = transcript["segments"]
 
-    if fmt == "text":
-        return PlainTextResponse(segments_to_text(segments), media_type=_MEDIA_TYPES["text"])
-    if fmt == "srt":
-        return PlainTextResponse(segments_to_srt(segments), media_type=_MEDIA_TYPES["srt"])
-    if fmt == "vtt":
-        return PlainTextResponse(transcript["raw_vtt"], media_type=_MEDIA_TYPES["vtt"])
+    if fmt != "json":
+        if fmt == "text":
+            body = segments_to_text(segments)
+        elif fmt == "srt":
+            body = segments_to_srt(segments)
+        else:
+            body = transcript["raw_vtt"]
+        return PlainTextResponse(
+            body, media_type=_MEDIA_TYPES[fmt], headers=_language_headers(transcript)
+        )
 
     return TranscriptResponse(
         video_id=transcript["video_id"],
         lang=transcript["lang"],
         source=transcript["source"],
+        auto_translated=transcript.get("auto_translated"),
+        video_language=transcript.get("video_language"),
+        in_video_language=transcript.get("in_video_language"),
         segment_count=len(segments),
         segments=[
             TranscriptSegmentResponse(start=s.start, end=s.end, text=s.text) for s in segments
@@ -72,7 +96,12 @@ def _render_transcript(fmt: str, transcript: dict) -> Any:
     dependencies=[Depends(require_api_key)],
     responses={
         200: {
-            "description": "Transcript in the requested format",
+            "description": (
+                "Transcript in the requested format. text, srt and vtt carry the language "
+                "fields of the JSON in the X-Transcript-Auto-Translated, "
+                "X-Transcript-Video-Language and X-Transcript-In-Video-Language headers, "
+                "left out when unknown"
+            ),
             "content": {
                 "application/json": {},
                 "text/plain": {},
@@ -109,7 +138,8 @@ async def get_transcript(
 
     Fetches manual subtitles or auto-generated captions for the requested
     language and returns them as timed segments (json), plain text, SRT,
-    or the raw VTT file.
+    or the raw VTT file. The text is always in the requested language: when
+    only an automatic translation exists it is returned and marked as such.
 
     Args:
         url: Video URL

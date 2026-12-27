@@ -11,6 +11,7 @@ import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.schemas import (
+    AutomaticCaptionResponse,
     FormatsResponse,
     SubtitleResponse,
     VideoFormatResponse,
@@ -48,7 +49,9 @@ async def get_provider_manager() -> ProviderManager:
 async def get_video_info(
     url: str = Query(..., description="Video URL"),  # noqa: B008
     include_formats: bool = Query(False, description="Include available formats"),  # noqa: B008
-    include_subtitles: bool = Query(False, description="Include available subtitles"),  # noqa: B008
+    include_subtitles: bool = Query(  # noqa: B008
+        False, description="Include manual subtitles and automatic captions"
+    ),
     provider_manager: ProviderManager = Depends(get_provider_manager),  # noqa: B008
 ) -> Any:
     """
@@ -130,6 +133,10 @@ async def get_video_info(
                     auto_generated=s["auto_generated"],
                 )
                 for s in info["subtitles"]
+            ]
+        if include_subtitles and "automatic_captions" in info:
+            response.automatic_captions = [
+                AutomaticCaptionResponse(**c) for c in info["automatic_captions"]
             ]
 
         logger.info(
