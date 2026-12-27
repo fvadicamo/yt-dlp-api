@@ -5,7 +5,11 @@ subtitles and auto-captions, jNQXAC9IVRw only auto-captions. Both videos
 are in English, and French exists only as an automatic translation.
 """
 
+import json
+
 import pytest
+
+from app.testing.mock_ytdlp import MockYtdlpExecutor
 
 
 class TestTranscriptWorkflow:
@@ -135,3 +139,18 @@ class TestTranscriptWorkflow:
             {"language": "en", "auto_translated": False},
             {"language": "fr", "auto_translated": True},
         ]
+
+
+@pytest.mark.parametrize("track,files", [("en", ["transcript.en.vtt"]), ("fr", [])])
+@pytest.mark.asyncio
+async def test_mock_writes_only_the_listed_tracks(tmp_path, track, files):
+    """The mock takes the tracks from the metadata file of the command."""
+    info = tmp_path / "info.json"
+    info.write_text(json.dumps({"subtitles": {"en": []}}))
+    paths = tmp_path / "out"
+    paths.mkdir()
+    command = ["yt-dlp", "--load-info-json", str(info), "--write-subs"]
+
+    await MockYtdlpExecutor().execute([*command, "--sub-langs", track, "--paths", str(paths)])
+
+    assert [file.name for file in paths.iterdir()] == files

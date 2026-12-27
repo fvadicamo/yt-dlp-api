@@ -1,14 +1,14 @@
 # Claude Code Context - yt-dlp REST API
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 **Branch**: `develop`
 **Current Task**: none. The backlog holds two demand-gated items (TECH-007
 adoption, FEAT-004 external STT contract) plus TECH-009 (a failed weekly publish
 tells nobody), TECH-011 (a pass with logged-in cookies), DEBT-004 (gates outside
 CI), DEBT-007 (TestClient on httpx2), DEBT-009 (curl_cffi pin against the weekly
 refresh), DEBT-010 (cleanup skips subdirectories and dot-files), DEBT-011 (mock
-ignores the output template) and DEBT-012 (containment unchecked against a newer
-yt-dlp)
+ignores the output template), DEBT-012 (containment unchecked against a newer
+yt-dlp) and DEBT-013 (a line spoken twice in a row appears once in transcripts)
 **Repo**: https://github.com/fvadicamo/yt-dlp-api
 **Latest Release**: v0.2.9 - API key required everywhere
 
@@ -248,7 +248,7 @@ git push origin --delete feature/<task-name>
 ## 📊 Project Status
 
 **Coverage**: 94% (gate: 90%, enforced in CI and pre-push) ✅
-**Tests Passing**: 1018 tests ✅
+**Tests Passing**: 1079 tests ✅
 **Latest Release**: v0.2.9 (2026-12-26)
 
 ### MVP Status: COMPLETE ✅

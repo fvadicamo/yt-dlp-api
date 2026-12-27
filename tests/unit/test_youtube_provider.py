@@ -1837,6 +1837,7 @@ class TestGetTranscript:
         [
             ([("en", None), (None, None)], "en"),
             ([("en", -1), ("en", None)], "en"),
+            ([("en-US", -1)], "en-US"),
             ([("en", -1), ("it", -1)], None),
             ([("en", 5), ("it", -1)], None),
             ([("it", 10), ("en", -1)], "it"),
@@ -1856,7 +1857,7 @@ class TestGetTranscript:
         result, _ = await self._get(youtube_provider, info)
 
         assert result["video_language"] == expected
-        assert result["in_video_language"] is (None if expected is None else expected == "en")
+        assert result["in_video_language"] is (None if expected is None else expected != "it")
 
     @pytest.mark.asyncio
     async def test_dubbed_video_with_one_listed_language(self, youtube_provider):

@@ -96,7 +96,7 @@ The text is always in the requested language. When YouTube has only an automatic
 | JSON field | Header (`text`, `srt`, `vtt`) | Meaning |
 |------------|-------------------------------|---------|
 | `auto_translated` | `X-Transcript-Auto-Translated` | YouTube translated the text automatically |
-| `video_language` | `X-Transcript-Video-Language` | Language of the original audio, e.g. `en-US` |
+| `video_language` | `X-Transcript-Video-Language` | Language of the original audio, e.g. `en-US`. The captions can be listed without the region (`en`) |
 | `in_video_language` | `X-Transcript-In-Video-Language` | `lang` is the language of the original audio. False also for the captions of a dubbed audio track |
 
 An unknown value is `null` in JSON and has no header. To see which languages a video has, call `/api/v1/info` with `include_subtitles=true`: `subtitles` lists the manual ones, `automatic_captions` the automatic ones.

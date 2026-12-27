@@ -37,7 +37,8 @@ Correct times and text in transcripts, and a mark on automatic translations.
 - On a dubbed video the automatic captions of a language could be a translation
   even when YouTube had recognized that language from an audio track. The
   recognized speech now comes first. Where only a translation exists, it is made
-  from the original audio and not from a dubbed one
+  from the original audio and not from a dubbed one, when `video_language` is
+  known
 
 ### Changed
 
