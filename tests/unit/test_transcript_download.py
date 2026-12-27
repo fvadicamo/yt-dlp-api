@@ -3,7 +3,7 @@
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Iterator, List, Tuple
+from typing import Iterator, List, Optional, Tuple
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -15,16 +15,30 @@ VTT = (Path(__file__).parent.parent / "fixtures" / "captions" / "auto.it.vtt").r
 
 
 @pytest.fixture
-def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[Tuple[str, List[str]]]:
+def cookies() -> List[Optional[str]]:
+    """Cookies that came with each request to the local server."""
+    return []
+
+
+@pytest.fixture
+def server(
+    monkeypatch: pytest.MonkeyPatch, cookies: List[Optional[str]]
+) -> Iterator[Tuple[str, List[str]]]:
     """Local HTTP server, with the list of the paths it was asked for."""
     requests: List[str] = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
             requests.append(self.path)
+            cookies.append(self.headers.get("Cookie"))
             self.send_response(429 if "lang=xx" in self.path else 200)
+            if self.path == "/v.mp4":
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Set-Cookie", "visitor=1; Path=/")
             self.end_headers()
             self.wfile.write(VTT)
+
+        do_HEAD = do_GET  # noqa: N815
 
         def log_message(self, *args: object) -> None:
             pass
@@ -92,3 +106,26 @@ async def test_refused_track_does_not_extract_again(provider, server):
         await provider.get_transcript("https://youtu.be/abc", lang="xx")
 
     assert requests == ["/t?lang=xx&fmt=vtt"]
+
+
+@pytest.mark.asyncio
+async def test_track_is_asked_with_the_cookies_of_the_extraction(
+    provider, server, cookies, tmp_path
+):
+    """Both commands are one session, and the configured cookie file is not written."""
+    address, requests = server
+    configured = tmp_path / "cookies.txt"
+    configured.write_text("# Netscape HTTP Cookie File\n")
+    provider.cookie_path = str(configured)
+    extract = provider._extract_captions
+
+    async def extract_local_file(url: str, *args: str) -> dict:
+        await extract(f"{address}/v.mp4", *args)
+        return video(address)
+
+    with patch.object(provider, "_extract_captions", side_effect=extract_local_file):
+        await provider.get_transcript("https://youtu.be/abc", lang="it")
+
+    assert requests[-1] == "/t?lang=it&fmt=vtt"
+    assert cookies[-1] == "visitor=1"
+    assert configured.read_text() == "# Netscape HTTP Cookie File\n"

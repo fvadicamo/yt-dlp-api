@@ -1654,7 +1654,7 @@ class TestGetTranscript:
         """
         import subprocess as sp
 
-        async def side_effect(cmd, timeout=None):
+        async def side_effect(cmd, timeout=None, copy_cookies=True):
             if "--dump-json" in cmd:
                 return sp.CompletedProcess(cmd, 0, stdout=json.dumps(info).encode(), stderr=b"")
             loaded = json.loads(Path(cmd[cmd.index("--load-info-json") + 1]).read_text())

@@ -501,10 +501,15 @@ class YouTubeProvider(VideoProvider):
         )
 
         attempts = ["manual", "auto"] if source == "any" else [source]
-        info = await self._extract_captions(url, lang, source)
-        video_language = _video_language(info)
+        # One cookie file for the two commands: YouTube can refuse a track asked
+        # without the cookies that it set during the extraction
+        with (
+            tempfile.TemporaryDirectory(prefix="transcript-") as tmpdir,
+            exec_cookie_copy(["--cookies", self.cookie_path]) as (_, cookie_file),
+        ):
+            info = await self._extract_captions(url, lang, source, cookie_file)
+            video_language = _video_language(info)
 
-        with tempfile.TemporaryDirectory(prefix="transcript-") as tmpdir:
             for attempt_source in attempts:
                 kind = "subtitles" if attempt_source == "manual" else "automatic_captions"
                 tracks = info.get(kind) or {}
@@ -512,7 +517,9 @@ class YouTubeProvider(VideoProvider):
                 if track is None:
                     continue
 
-                content = await self._fetch_track(info, kind, track, Path(tmpdir) / kind)
+                content = await self._fetch_track(
+                    info, kind, track, Path(tmpdir) / kind, cookie_file
+                )
                 segments = parse_vtt(content)
                 if not segments:
                     # Empty track: try the next source
@@ -542,7 +549,7 @@ class YouTubeProvider(VideoProvider):
         wanted = "transcript" if source == "any" else f"{source} transcript"
         raise TranscriptNotFoundError(f"No {wanted} available for language '{lang}'")
 
-    async def _extract_captions(self, url: str, lang: str, source: str) -> Dict:
+    async def _extract_captions(self, url: str, lang: str, source: str, cookie_file: str) -> Dict:
         """
         Extract the video metadata, which lists every caption track.
 
@@ -550,6 +557,7 @@ class YouTubeProvider(VideoProvider):
             url: YouTube video URL
             lang: Requested language code
             source: "manual", "auto", or "any"
+            cookie_file: Writable cookie file of this request
 
         Returns:
             yt-dlp metadata of the video
@@ -563,9 +571,9 @@ class YouTubeProvider(VideoProvider):
         # listed only on request: on a video with many subtitles they are thousands
         if source != "manual" and "-" in lang and not lang.lower().endswith(ORIGINAL_SUFFIX):
             cmd.append("--write-auto-subs")
-        cmd += ["--cookies", self.cookie_path, url]
+        cmd += ["--cookies", cookie_file, url]
 
-        result = await self._execute_with_retry(cmd, timeout=30.0)
+        result = await self._execute_with_retry(cmd, timeout=30.0, copy_cookies=False)
         try:
             info: Dict = json.loads(result.stdout.decode())
         except json.JSONDecodeError as e:
@@ -573,7 +581,9 @@ class YouTubeProvider(VideoProvider):
             raise DownloadError(f"Failed to parse video info: {str(e)}")
         return info
 
-    async def _fetch_track(self, info: Dict, kind: str, track: str, directory: Path) -> str:
+    async def _fetch_track(
+        self, info: Dict, kind: str, track: str, directory: Path, cookie_file: str
+    ) -> str:
         """
         Download one caption track of an already extracted video.
 
@@ -582,6 +592,7 @@ class YouTubeProvider(VideoProvider):
             kind: "subtitles" or "automatic_captions"
             track: Key of the track in info[kind]
             directory: Directory to create for the files of this download
+            cookie_file: Cookie file left by the extraction
 
         Returns:
             Raw VTT content, empty if yt-dlp wrote no VTT file
@@ -615,9 +626,9 @@ class YouTubeProvider(VideoProvider):
             "--output",
             "transcript.%(ext)s",
             "--cookies",
-            self.cookie_path,
+            cookie_file,
         ]
-        await self._execute_with_retry(cmd, timeout=30.0)
+        await self._execute_with_retry(cmd, timeout=30.0, copy_cookies=False)
 
         # The file lands as transcript.<track>.vtt
         for vtt_file in directory.glob("transcript*.vtt"):
@@ -836,6 +847,7 @@ class YouTubeProvider(VideoProvider):
         self,
         cmd: List[str],
         timeout: Optional[float] = None,
+        copy_cookies: bool = True,
     ) -> subprocess.CompletedProcess:
         """
         Execute command with retry logic per Requirement 18.
@@ -850,6 +862,8 @@ class YouTubeProvider(VideoProvider):
         Args:
             cmd: Command to execute as list of strings
             timeout: Optional timeout in seconds for each attempt
+            copy_cookies: False when the cookie file of the command is already
+                a private copy
 
         Returns:
             CompletedProcess with stdout and stderr
@@ -866,6 +880,9 @@ class YouTubeProvider(VideoProvider):
             executor = MockYtdlpExecutor()
             result = await executor.execute(cmd, timeout)
             return subprocess.CompletedProcess(cmd, result.returncode, result.stdout, result.stderr)
+
+        if not copy_cookies:
+            return await self._execute_attempts(cmd, timeout)
 
         # Real executions run against a private writable cookie copy:
         # yt-dlp rewrites the jar on exit and the configured file may live
