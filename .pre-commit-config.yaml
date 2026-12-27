@@ -11,7 +11,10 @@ repos:
     hooks:
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
+        # Lines made of one space are what these files are there to test
+        exclude: ^tests/fixtures/captions/
       - id: end-of-file-fixer
+        exclude: ^tests/fixtures/captions/
       - id: check-yaml
       - id: check-json
       - id: check-toml
