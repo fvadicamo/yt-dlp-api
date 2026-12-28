@@ -18,7 +18,7 @@ prometheus-client==0.23.1
 psutil==7.2.2
 
 # Configuration
-pyyaml==6.0.3
+pyyaml==6.0.5
 
 # HTTP client (webhook delivery)
 httpx==0.28.1
